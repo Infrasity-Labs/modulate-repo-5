@@ -3,10 +3,10 @@
 A small Python service that screens live phone calls for synthetic voices. A caller dials a Twilio number, Twilio streams the caller's audio to the router while the call stays up, the router forwards it to [Modulate Velma](https://docs.modulate.ai/get-started/deepfake) deepfake detection streaming, and every call ends up as **allow**, **review** or **block**. Review and block act on the live call. Every decision lands in a call log and on a dashboard.
 
 <p align="center">
-  <img src="docs/dashboard.png" alt="Dashboard with six screened calls and one expanded timeline" width="85%">
+  <img src="docs/dashboard.png" alt="Dashboard showing three screened calls with plain-language results and timelines" width="85%">
 </p>
 
-The screenshot comes from `call-router-replay` against the **mock Velma server**, so its verdicts are scripted. The same replay also runs against the real Velma API. See [What is verified](#what-is-verified).
+The screenshot shows three calls replayed through the router against the real Velma API: a human clip, a human clip followed by a synthetic one, and a synthetic clip. Nothing was sent to a real phone call (dry run).
 
 > Demo only. Scores are estimates and are not proof. A synthetic voice is not evidence of wrongdoing: an AI assistant calling for a customer is synthetic and legitimate.
 

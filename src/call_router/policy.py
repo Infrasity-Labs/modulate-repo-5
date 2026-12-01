@@ -186,7 +186,14 @@ class Timeline:
         return Evidence(self._speech_ms, self._synthetic_ms, self._speech_frames, mean)
 
     def segments(self) -> list[tuple[int, int, str]]:
-        return [(s.start, s.end, s.verdict) for s in self._segments]
+        """Verdict runs as (start_ms, end_ms, verdict). Touching runs with the same verdict are merged."""
+        out: list[tuple[int, int, str]] = []
+        for s in self._segments:
+            if out and out[-1][2] == s.verdict and out[-1][1] == s.start:
+                out[-1] = (out[-1][0], s.end, s.verdict)
+            else:
+                out.append((s.start, s.end, s.verdict))
+        return out
 
 
 @dataclass(frozen=True)

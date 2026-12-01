@@ -71,6 +71,11 @@ class TestTimeline:
         assert t.segments() == [(0, 1000, "synthetic"), (1000, 2000, "no-content"), (2000, 3000, "synthetic"), (3000, 4000, "no-content")]
         assert t.evidence().speech_ms == 2000
 
+    def test_touching_runs_with_the_same_verdict_are_merged(self):
+        # live windows overlap, so the raw pieces are many and tiny
+        t = timeline(*(frame(max(0, e - 4000), e) for e in range(1000, 9000, 1000)))
+        assert t.segments() == [(0, 8000, "synthetic")]
+
     def test_speech_replaces_earlier_silence(self):
         t = timeline(frame(0, 4000, "no-content", 1.0), frame(1000, 3000))
         assert t.evidence().speech_ms == 2000
