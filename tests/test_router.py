@@ -52,7 +52,7 @@ async def test_overlapping_windows_reach_the_same_decision(rig):
     async with rig("synthetic", hop_ms=1000) as r:
         row = await r.play(20)
     assert row["decision"] == "review"
-    assert row["speech_ms"] == 8000  # overlapping windows are not double counted
+    assert row["speech_ms"] == 8500  # first moment 8 s of speech is covered; overlap is not double counted
 
 
 async def test_call_ending_before_a_live_decision_is_flagged_after_hangup(rig):

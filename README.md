@@ -6,7 +6,7 @@ A small Python service that screens live phone calls for synthetic voices. A cal
   <img src="docs/dashboard.png" alt="Dashboard with six screened calls and one expanded timeline" width="85%">
 </p>
 
-The screenshot comes from `call-router-replay` against the **mock Velma server**, so its verdicts are scripted, not real detections. See [What is verified](#what-is-verified).
+The screenshot comes from `call-router-replay` against the **mock Velma server**, so its verdicts are scripted. The same replay also runs against the real Velma API. See [What is verified](#what-is-verified).
 
 > Demo only. Scores are estimates and are not proof. A synthetic voice is not evidence of wrongdoing: an AI assistant calling for a customer is synthetic and legitimate.
 
@@ -60,7 +60,7 @@ uv run call-router-replay fixtures/real-1-8k-mulaw.wav                          
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --scenario outage   # Velma fails mid-call
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --scenario credits  # out of credits
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --calls 5 --speed 4 # 5 calls, 3 Velma slots
-uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --hop-ms 1000       # overlapping windows
+uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --hop-ms 1000       # overlapping windows, like the live API
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --velma live        # real Velma, spends credits
 ```
 
@@ -127,7 +127,10 @@ flowchart LR
 
 Following [Modulate's fraud-screening guide](https://docs.modulate.ai/get-started/voice-fraud-screening): drop `no-content` frames, weight by duration instead of frame count, and divide synthetic speech time by total speech time.
 
-**Frame timing is not assumed.** The docs describe 4 second windows. The browser streaming example describes windows that overlap and arrive about every second. The router keeps one verdict per millisecond of audio from each frame's `start_time_ms` and `end_time_ms`, and a newer frame replaces older ones where they overlap, so both shapes give the same share.
+**Frame timing.** The docs describe 4 second windows. The live API was observed to send overlapping windows instead: the first ends at 0.5 s, the next ones grow from the start of the call (0-1.5 s, 0-2.5 s, 0-3.5 s), then a 4 second window slides forward every second, and a last window ends at the end of the audio. The router does not depend on either shape. It keeps one verdict per millisecond of audio from each frame's `start_time_ms` and `end_time_ms`:
+
+- a newer speech frame replaces older verdicts where windows overlap, so nothing is double counted;
+- a `no-content` frame only fills time that no earlier frame covered. A later window that ends in silence can come back `no-content` over audio an earlier window already judged as speech, and it must not erase that evidence.
 
 | Rule | Default | Variable |
 | - | - | - |
@@ -198,20 +201,21 @@ Everything is an environment variable. [`.env.example`](.env.example) lists them
 uv run pytest -q
 ```
 
-58 tests, about 8 seconds, no network. They cover the timeline and thresholds, config parsing, Twilio signing, and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic, mid-call handoff, block, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token, dashboard auth.
+61 tests, about 8 seconds, no network. They cover the timeline and thresholds, config parsing, Twilio signing, and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic, mid-call handoff, block, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token, dashboard auth.
 
 ## What is verified
 
 | Verified | How |
 | - | - |
 | Decision rules, timeline math, failure policies, config, Twilio signature algorithm | Unit tests |
-| Webhook, media stream, Velma client, actions, call log, dashboard, failure paths | End-to-end tests and replays against a **mock** Velma that follows the documented protocol and close codes |
+| Webhook, media stream, Velma client, actions, call log, dashboard, failure paths | End-to-end tests and replays against a **mock** Velma that follows the documented protocol, close codes and the observed overlapping window pattern |
+| **Live Velma streaming** with `audio_format=mulaw`, 8000 Hz, mono, Twilio-sized 20 ms chunks | `call-router-replay <clip> --velma live` on three fixtures, 2026-12-01. The synthetic Piper clip: every speech window `synthetic` at 0.97 confidence, call goes to review at 8.5 s. Both LibriVox clips: every speech window `non-synthetic` at 0.89 to 0.94, call allowed. Velma also returns `no-content` frames for silence, so a quiet caller does not trip `scoring_stall` |
 
 | Not yet verified | Why |
 | - | - |
-| A live Velma stream | No working key was available when this was built. The `mulaw` parameters, message shapes and close codes follow the [streaming docs](https://docs.modulate.ai/api-reference/svd/streaming) but were not exercised against the real endpoint. Run `call-router-replay <clip> --velma live` first. It also settles the frame-timing question for your key |
 | A live Twilio call | The TwiML and call-update request follow Twilio's docs. No Twilio account was used |
-| Whether Velma emits `no-content` frames for pure silence in streaming | Untested. If it does not, a quiet caller could trip `scoring_stall`. Set `ON_SCORING_STALL=allow` or raise `STALL_TIMEOUT_SECONDS` |
+| Accuracy on real phone calls | Three studio clips in a phone codec prove the pipeline, not detection quality. Test on your own labelled calls before trusting thresholds |
+| Velma failure modes on the live API | The close codes follow the docs and are exercised against the mock only. Only the success path was run live |
 
 ## Links
 

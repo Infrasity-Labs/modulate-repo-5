@@ -111,7 +111,7 @@ class _Segment:
 
 
 class Timeline:
-    """One verdict per millisecond of audio. A newer frame replaces older ones."""
+    """One verdict per millisecond of audio. A newer speech frame replaces older verdicts."""
 
     def __init__(self) -> None:
         self._segments: list[_Segment] = []  # sorted, non-overlapping
@@ -129,31 +129,54 @@ class Timeline:
             self._synthetic_ms += sign * (seg.end - seg.start)
 
     def add(self, frame: Frame) -> None:
+        """Record a frame. A speech verdict replaces older verdicts where windows overlap.
+
+        ``no-content`` only fills time no earlier frame covered. Velma's windows
+        overlap and grow, and a later window that ends in silence can come back
+        ``no-content`` over audio an earlier window already judged as speech.
+        Letting it win would erase real evidence.
+        """
         if frame.verdict != NO_CONTENT:
             self._speech_frames += 1
         if frame.verdict == SYNTHETIC:
             self._synthetic_frames += 1
             self._synthetic_conf_sum += frame.confidence
 
+        if frame.verdict != NO_CONTENT:
+            self._put(frame.start_ms, frame.end_ms, frame.verdict)
+            return
+        cursor = frame.start_ms
+        for seg in list(self._segments):
+            if seg.end <= cursor:
+                continue
+            if seg.start >= frame.end_ms:
+                break
+            if seg.start > cursor:
+                self._put(cursor, seg.start, NO_CONTENT)
+            cursor = max(cursor, seg.end)
+        if cursor < frame.end_ms:
+            self._put(cursor, frame.end_ms, NO_CONTENT)
+
+    def _put(self, start: int, end: int, verdict: str) -> None:
         # Frames arrive close to in order, so only the tail is touched.
         i = len(self._segments)
-        while i > 0 and self._segments[i - 1].end > frame.start_ms:
+        while i > 0 and self._segments[i - 1].end > start:
             i -= 1
         kept_before = self._segments[:i]
         overlapping = self._segments[i:]
         rebuilt: list[_Segment] = []
         for seg in overlapping:
             self._count(seg, -1)
-            if seg.start < frame.start_ms:  # left remainder survives
-                left = _Segment(seg.start, frame.start_ms, seg.verdict)
+            if seg.start < start:  # left remainder survives
+                left = _Segment(seg.start, start, seg.verdict)
                 self._count(left, +1)
                 rebuilt.append(left)
-        new = _Segment(frame.start_ms, frame.end_ms, frame.verdict)
+        new = _Segment(start, end, verdict)
         self._count(new, +1)
         rebuilt.append(new)
         for seg in overlapping:
-            if seg.end > frame.end_ms:  # right remainder survives
-                right = _Segment(max(seg.start, frame.end_ms), seg.end, seg.verdict)
+            if seg.end > end:  # right remainder survives
+                right = _Segment(max(seg.start, end), seg.end, seg.verdict)
                 self._count(right, +1)
                 rebuilt.append(right)
         self._segments = kept_before + rebuilt

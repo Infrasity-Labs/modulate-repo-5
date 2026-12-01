@@ -56,9 +56,24 @@ class TestTimeline:
         assert t.evidence().synthetic_ms == 5000
 
     def test_new_frame_can_swallow_several_old_ones(self):
-        t = timeline(frame(0, 1000), frame(1000, 2000, "non-synthetic"), frame(2000, 3000), frame(500, 2500, "no-content", 1.0))
-        assert t.segments() == [(0, 500, "synthetic"), (500, 2500, "no-content"), (2500, 3000, "synthetic")]
-        assert t.evidence().speech_ms == 1000
+        t = timeline(frame(0, 1000), frame(1000, 2000, "non-synthetic"), frame(2000, 3000), frame(500, 2500, "non-synthetic"))
+        assert t.segments() == [(0, 500, "synthetic"), (500, 2500, "non-synthetic"), (2500, 3000, "synthetic")]
+        assert t.evidence().synthetic_ms == 1000
+
+    def test_silence_never_erases_speech_judged_by_an_earlier_window(self):
+        # seen live: a later window that ends in silence comes back no-content over audio already judged
+        t = timeline(frame(0, 3500, "non-synthetic"), frame(500, 4500, "no-content", 1.0))
+        assert t.segments() == [(0, 3500, "non-synthetic"), (3500, 4500, "no-content")]
+        assert t.evidence().speech_ms == 3500
+
+    def test_silence_fills_only_the_gaps_between_speech(self):
+        t = timeline(frame(0, 1000), frame(2000, 3000), frame(0, 4000, "no-content", 1.0))
+        assert t.segments() == [(0, 1000, "synthetic"), (1000, 2000, "no-content"), (2000, 3000, "synthetic"), (3000, 4000, "no-content")]
+        assert t.evidence().speech_ms == 2000
+
+    def test_speech_replaces_earlier_silence(self):
+        t = timeline(frame(0, 4000, "no-content", 1.0), frame(1000, 3000))
+        assert t.evidence().speech_ms == 2000
 
     def test_mean_confidence_is_over_synthetic_frames_only(self):
         ev = timeline(frame(0, 4000, "synthetic", 0.8), frame(4000, 8000, "non-synthetic", 0.99), frame(8000, 12000, "synthetic", 1.0)).evidence()

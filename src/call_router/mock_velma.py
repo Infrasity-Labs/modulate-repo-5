@@ -14,9 +14,11 @@ Scenarios:
     capacity   the server closes with 4030 right after connecting
     stall      the server accepts audio and never answers
 
-``hop_ms`` selects window timing: ``None`` gives back-to-back 4 second windows,
-a number gives a window ending every ``hop_ms`` and covering up to 4 seconds,
-so windows overlap.
+``hop_ms`` selects window timing: ``None`` gives back-to-back 4 second windows
+(the documented shape). A number reproduces what the live API was observed to
+send: a first window ending at 0.5 s, then one ending every ``hop_ms`` that grows
+from the start of the call to 4 seconds and then slides (0-0.5, 0-1.5, ... 0-3.5,
+0.5-4.5, 1.5-5.5 ...), plus a final window ending at the end of the audio.
 """
 
 from __future__ import annotations
@@ -113,7 +115,7 @@ class MockVelma:
             return
 
         received = 0
-        next_end = self.hop_ms or WINDOW_MS
+        next_end = 500 if self.hop_ms else WINDOW_MS
         frames = 0
 
         async def emit(start_ms: int, end_ms: int) -> None:
