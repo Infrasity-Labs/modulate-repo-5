@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call Router · Synthetic voice screening</title>
+<style>
+  :root {
+    --bg: #faf8f5; --surface: #ffffff; --surface-2: #f5f2ed; --ink: #1c1917; --muted: #78716c; --faint: #a8a29e;
+    --line: #ebe6df; --accent: #e5483d; --shadow: 0 1px 2px rgba(28,25,23,.04), 0 4px 16px rgba(28,25,23,.04);
+    --allow: #1f9d6b; --allow-bg: #e6f5ee; --review: #c77d0a; --review-bg: #fdf1dc;
+    --block: #d6382f; --block-bg: #fde9e7; --pending: #78716c; --pending-bg: #efebe5;
+    --syn: #e5483d; --human: #34b283; --silence: #e3ded6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141211; --surface: #1d1a18; --surface-2: #252120; --ink: #f4f1ec; --muted: #a39d96; --faint: #6f6962;
+      --line: #2e2a27; --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --allow: #4cc794; --allow-bg: #15291f; --review: #eaa43a; --review-bg: #2e2412;
+      --block: #ff6a5e; --block-bg: #331a18; --pending: #a39d96; --pending-bg: #262220;
+      --silence: #38332f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px 56px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; letter-spacing: -.01em; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; gap: 14px; padding: 28px 0 22px; }
+  .logo { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none;
+    box-shadow: 0 2px 8px rgba(229,72,61,.35); }
+  .logo svg { width: 20px; height: 20px; }
+  .top h1 { font-size: 18px; font-weight: 650; letter-spacing: -.02em; margin: 0; line-height: 1.2; }
+  .top p { margin: 0; color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  .live { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px;
+    background: var(--surface); border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--allow); box-shadow: 0 0 0 0 rgba(31,157,107,.5); animation: pulse 2s infinite; }
+  .dot.off { background: var(--faint); animation: none; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(31,157,107,0); } 100% { box-shadow: 0 0 0 0 rgba(31,157,107,0); } }
+
+  .notice { display: flex; gap: 10px; align-items: flex-start; background: var(--review-bg); color: var(--review);
+    border-radius: 12px; padding: 11px 16px; margin-bottom: 18px; font-size: 13px; }
+  .notice b { font-weight: 650; }
+
+  /* stat cards */
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 26px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .stat .label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .stat .label i { width: 8px; height: 8px; border-radius: 3px; display: block; }
+  .stat .num { font-size: 30px; font-weight: 650; letter-spacing: -.03em; margin-top: 6px; line-height: 1.1; }
+  .stat .num small { font-size: 15px; color: var(--faint); font-weight: 500; letter-spacing: 0; }
+  .meter { height: 4px; border-radius: 4px; background: var(--surface-2); margin-top: 12px; overflow: hidden; }
+  .meter span { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .4s; }
+
+  /* panel */
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+  .panel-head { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .panel-head h2 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+  .tabs { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
+  .tabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 550;
+    padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: all .15s; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; align-items: center; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* table */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint);
+    padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  td { padding: 14px 20px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr.row { cursor: pointer; transition: background .12s; }
+  tr.row:hover td { background: var(--surface-2); }
+  tr.row.open td { background: var(--surface-2); border-bottom-color: transparent; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .when { font-weight: 550; } .when small { display: block; color: var(--faint); font-weight: 400; font-size: 12px; }
+  .sid { color: var(--muted); }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: capitalize; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.allow { color: var(--allow); background: var(--allow-bg); } .pill.review { color: var(--review); background: var(--review-bg); }
+  .pill.block { color: var(--block); background: var(--block-bg); } .pill.pending { color: var(--pending); background: var(--pending-bg); }
+  .reason { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; margin-left: 6px; vertical-align: 1px; }
+  .chip.live { color: var(--accent); background: var(--block-bg); } .chip.unscreened { color: var(--review); background: var(--review-bg); }
+
+  .share { display: flex; align-items: baseline; gap: 6px; font-weight: 650; font-size: 15px; letter-spacing: -.01em; }
+  .share small { color: var(--faint); font-weight: 400; font-size: 12px; letter-spacing: 0; }
+  .strip { display: flex; gap: 2px; height: 14px; width: 100%; min-width: 180px; }
+  .strip span { display: block; height: 100%; border-radius: 3px; min-width: 2px; }
+  .strip.empty { background: var(--surface-2); border-radius: 4px; }
+  .seg-synthetic { background: var(--syn); } .seg-non-synthetic { background: var(--human); } .seg-no-content { background: var(--silence); }
+  .act { color: var(--muted); font-size: 12.5px; }
+  .act b { color: var(--ink); font-weight: 600; }
+
+  /* detail */
+  tr.detail td { background: var(--surface-2); padding: 4px 20px 22px; }
+  .detail-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; }
+  .detail h3 { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin: 12px 0 10px; }
+  .detail .strip.big { height: 28px; gap: 3px; } .detail .strip.big span { border-radius: 5px; }
+  .axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 11.5px; margin-top: 6px; }
+  .summary { color: var(--ink); margin: 14px 0 0; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin-top: 14px; font-size: 12.5px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+  .events { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+  .events::before { content: ""; position: absolute; left: 8px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+  .events li { position: relative; padding: 0 0 14px 26px; font-size: 13px; }
+  .events li::before { content: ""; position: absolute; left: 3px; top: 5px; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--surface-2); border: 3px solid var(--faint); }
+  .events li.allow::before { border-color: var(--allow); } .events li.review::before { border-color: var(--review); }
+  .events li.block::before { border-color: var(--block); }
+  .events time { color: var(--faint); font-size: 12px; margin-left: 8px; }
+  .events p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  .empty-state { text-align: center; padding: 64px 20px; color: var(--muted); }
+  .empty-state svg { width: 40px; height: 40px; color: var(--faint); margin-bottom: 12px; }
+  .empty-state b { display: block; color: var(--ink); font-size: 15px; margin-bottom: 4px; }
+  .foot { color: var(--faint); font-size: 12px; text-align: center; margin-top: 22px; }
+
+  @media (max-width: 900px) {
+    .stats { grid-template-columns: repeat(2, 1fr); } .detail-grid { grid-template-columns: 1fr; }
+    th:nth-child(3), td:nth-child(3), th:nth-child(7), td:nth-child(7) { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>
+    </div>
+    <div>
+      <h1>Call Router</h1>
+      <p>Live synthetic voice screening, powered by Velma</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="live"><span class="dot off" id="dot"></span><span id="status">Connecting</span></div>
+  </header>
+
+  <div id="dryrun" class="notice" hidden><span><b>Dry run.</b> No Twilio account SID is set, so review and block actions are logged but not sent to the call.</span></div>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Calls</h2>
+      <div class="tabs" id="tabs">
+        <button data-f="all" class="on">All</button><button data-f="allow">Allow</button>
+        <button data-f="review">Review</button><button data-f="block">Block</button><button data-f="unscreened">Unscreened</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="legend">
+        <span><i style="background:var(--syn)"></i>Synthetic</span>
+        <span><i style="background:var(--human)"></i>Natural</span>
+        <span><i style="background:var(--silence)"></i>Silence</span>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Started</th><th>Call</th><th>Caller</th><th>Decision</th><th>Synthetic share</th><th style="width:26%">Timeline</th><th>Action</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+  <p class="foot">Verdicts are signals, not proof. A synthetic voice is not itself evidence of fraud.</p>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const token = params.get("token") || sessionStorage.getItem("dashToken") || "";
+if (token) sessionStorage.setItem("dashToken", token);
+const open = new Set();
+let filter = "all", last = null;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const secs = ms => (ms / 1000).toFixed(1) + "s";
+const pill = d => `<span class="pill ${esc(d)}">${esc(d)}</span>`;
+const ACTIONS = { dry_run: "Dry run", sent: "Sent", failed: "Failed", skipped: "Skipped" };
+
+function timeAgo(t) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - t));
+  if (s < 5) return "just now"; if (s < 60) return s + "s ago";
+  if (s < 3600) return Math.floor(s / 60) + "m ago"; return Math.floor(s / 3600) + "h ago";
+}
+
+function strip(call, big) {
+  const segs = call.segments || [];
+  if (!segs.length) return `<div class="strip empty ${big ? "big" : ""}"></div>`;
+  const start = segs[0][0], total = Math.max(segs[segs.length - 1][1] - start, 1);
+  return `<div class="strip ${big ? "big" : ""}">` + segs.map(([a, b, v]) =>
+    `<span class="seg-${esc(v)}" style="flex:${b - a}" title="${secs(a)} to ${secs(b)} · ${esc(v)}"></span>`).join("") + "</div>";
+}
+
+function detail(call) {
+  const segs = call.segments || [];
+  const end = segs.length ? segs[segs.length - 1][1] : 0;
+  const events = (call.events || []).map(e =>
+    `<li class="${esc(e.action)}">${pill(e.action)}<time>${secs(e.at_ms)}</time><p>${esc(e.detail)}</p></li>`).join("");
+  return `<tr class="detail"><td colspan="7"><div class="detail-grid">
+    <div><h3>Audio timeline</h3>${strip(call, true)}
+      <div class="axis"><span>0s</span><span>${secs(end / 2)}</span><span>${secs(end)}</span></div>
+      <dl class="kv"><dt>Call SID</dt><dd class="mono">${esc(call.call_sid)}</dd>
+        <dt>Speech heard</dt><dd>${secs(call.speech_ms)}, ${secs(call.synthetic_ms)} marked synthetic</dd>
+        <dt>Outcome</dt><dd>${esc(call.detail || "Waiting for speech")}</dd></dl></div>
+    <div><h3>Decisions</h3>${events ? `<ul class="events">${events}</ul>` : '<p style="color:var(--muted)">No decision yet.</p>'}</div>
+  </div></td></tr>`;
+}
+
+function render(data) {
+  last = data;
+  document.getElementById("dryrun").hidden = !data.dry_run;
+  const c = data.counts || {};
+  const used = data.velma_streams_in_use, max = data.velma_streams_max;
+  const card = (k, label, color) => `<div class="stat"><div class="label"><i style="background:${color}"></i>${label}</div><div class="num">${c[k] || 0}</div></div>`;
+  document.getElementById("stats").innerHTML =
+    card("allow", "Allowed", "var(--allow)") + card("review", "Sent to review", "var(--review)") + card("block", "Blocked", "var(--block)") +
+    card("pending", "Pending", "var(--pending)") +
+    `<div class="stat"><div class="label"><i style="background:var(--accent)"></i>Velma streams</div>
+      <div class="num">${used}<small> / ${max}</small></div><div class="meter"><span style="width:${max ? used / max * 100 : 0}%"></span></div></div>`;
+
+  const calls = data.calls.filter(x => filter === "all" ? true : filter === "unscreened" ? x.unscreened : x.decision === filter);
+  const body = document.getElementById("rows");
+  if (!calls.length) {
+    body.innerHTML = `<tr><td colspan="7"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>
+      <b>${data.calls.length ? "No calls match this filter" : "No calls yet"}</b>${data.calls.length ? "Try another tab." : "Calls appear here as soon as Twilio connects a stream."}</div></td></tr>`;
+    return;
+  }
+  body.innerHTML = calls.map(call => {
+    const isOpen = open.has(call.call_sid);
+    const live = call.status === "screening" ? '<span class="chip live">LIVE</span>' : "";
+    const unscreened = call.unscreened ? '<span class="chip unscreened">Unscreened</span>' : "";
+    const started = new Date(call.started_at * 1000);
+    const act = call.action_status ? `<span class="act"><b>${esc(call.decision)}</b> · ${ACTIONS[call.action_status] || esc(call.action_status)}</span>` : '<span class="act">None</span>';
+    return `<tr class="row ${isOpen ? "open" : ""}" data-sid="${esc(call.call_sid)}">
+      <td class="when">${started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}<small>${timeAgo(call.started_at)}</small></td>
+      <td class="mono sid">${esc(call.call_sid.slice(0, 8))}…${esc(call.call_sid.slice(-4))}</td>
+      <td class="mono">${esc(call.caller || "—")}</td>
+      <td>${pill(call.decision)}${live}${unscreened}<div class="reason">${esc(call.reason.replaceAll("_", " "))}</div></td>
+      <td><div class="share">${(call.share * 100).toFixed(0)}%<small>of ${secs(call.speech_ms)} speech</small></div></td>
+      <td>${strip(call)}</td><td>${act}</td></tr>` + (isOpen ? detail(call) : "");
+  }).join("");
+}
+
+document.getElementById("rows").addEventListener("click", e => {
+  const row = e.target.closest("tr.row"); if (!row) return;
+  const sid = row.dataset.sid;
+  open.has(sid) ? open.delete(sid) : open.add(sid);
+  if (last) render(last);
+});
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  if (last) render(last);
+});
+
+function setStatus(ok, text) {
+  document.getElementById("dot").classList.toggle("off", !ok);
+  document.getElementById("status").textContent = text;
+}
+async function refresh() {
+  try {
+    const res = await fetch("/api/calls", { headers: { "X-Dashboard-Token": token } });
+    if (res.status === 401) return setStatus(false, "Token required: open with ?token=…");
+    render(await res.json());
+    setStatus(true, "Live · " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+  } catch (err) { setStatus(false, "Disconnected"); }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
