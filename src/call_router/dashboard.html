@@ -6,149 +6,212 @@
 <title>Call Router</title>
 <style>
   :root {
-    --bg: #f7f5f1; --card: #ffffff; --soft: #f1eee8; --ink: #1d1b19; --muted: #6f6a63; --faint: #a29c93; --line: #e8e3da;
+    color-scheme: light dark;
+    --bg: #f6f4ef; --panel: #ffffff; --soft: #f2efe9; --hover: #f8f6f2; --ink: #1b1917; --muted: #6c675f; --faint: #a49e95; --line: #e9e4db;
     --accent: #e5483d;
-    --ok: #1c9a68; --ok-soft: #e4f4ec; --warn: #c27a06; --warn-soft: #fcf0d8; --bad: #d63a30; --bad-soft: #fce8e5; --idle: #8a847b; --idle-soft: #eeebe5;
-    --syn: #e5483d; --human: #3bb585; --silence: #e1dcd3;
-    --shadow: 0 1px 2px rgba(29,27,25,.04), 0 8px 24px -8px rgba(29,27,25,.08);
+    --ok: #17a06b; --ok-bg: #e3f5ec; --warn: #c27a06; --warn-bg: #fcf0d6; --bad: #d8382e; --bad-bg: #fde8e5; --idle: #8b857c; --idle-bg: #edeae4;
+    --human: #35b784; --syn: #ec5247; --quiet: #ddd8ce;
+    --ring: 0 0 0 3px rgba(229,72,61,.22);
+    --shadow: 0 1px 0 rgba(27,25,23,.03), 0 12px 32px -12px rgba(27,25,23,.12);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #131110; --card: #1c1917; --soft: #242120; --ink: #f3f0eb; --muted: #a59f97; --faint: #6e6861; --line: #2c2826;
-      --ok: #4cc794; --ok-soft: #14281f; --warn: #eba63f; --warn-soft: #2d2312; --bad: #ff6b5f; --bad-soft: #321a17; --idle: #a59f97; --idle-soft: #262220;
-      --silence: #36312d; --shadow: 0 1px 2px rgba(0,0,0,.4);
+      --bg: #121110; --panel: #1b1816; --soft: #23201e; --hover: #211e1c; --ink: #f4f1ec; --muted: #a8a299; --faint: #6f6962; --line: #2b2725;
+      --ok: #4ccb97; --ok-bg: #13291f; --warn: #efa940; --warn-bg: #2c2210; --bad: #ff6e62; --bad-bg: #33191a; --idle: #a8a299; --idle-bg: #262220;
+      --human: #3fbf8c; --syn: #f0594d; --quiet: #38332f; --shadow: 0 1px 0 rgba(255,255,255,.02), 0 12px 32px -12px rgba(0,0,0,.6);
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased;
-    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 0 24px 64px; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    font: 14.5px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; letter-spacing: -.005em; }
+  button { font: inherit; color: inherit; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0; }
 
-  /* header */
-  header { display: flex; align-items: center; gap: 14px; padding: 32px 0 20px; }
-  .logo { width: 40px; height: 40px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; flex: none;
-    box-shadow: 0 6px 16px -4px rgba(229,72,61,.5); }
-  .logo svg { width: 22px; height: 22px; }
-  header h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; line-height: 1.2; }
-  header p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .shell { max-width: 1200px; margin: 0 auto; padding: 0 28px 48px; }
+
+  /* ---------- top bar ---------- */
+  .bar { display: flex; align-items: center; gap: 12px; padding: 22px 0; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none;
+    box-shadow: 0 6px 14px -4px rgba(229,72,61,.55), inset 0 1px 0 rgba(255,255,255,.25); }
+  .logo svg { width: 19px; height: 19px; }
+  .brand { font-weight: 700; font-size: 16.5px; letter-spacing: -.02em; }
+  .tag { color: var(--muted); font-size: 13.5px; padding-left: 12px; margin-left: 2px; border-left: 1px solid var(--line); }
   .grow { flex: 1; }
-  .live { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); background: var(--card);
-    border: 1px solid var(--line); padding: 7px 14px; border-radius: 999px; white-space: nowrap; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 2s infinite; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px; border-radius: 999px; background: var(--panel);
+    border: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .pill b { color: var(--ink); font-weight: 600; }
+  .pill.practice { background: var(--warn-bg); border-color: transparent; color: var(--warn); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: ping 2s infinite; }
   .dot.off { background: var(--faint); animation: none; }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(28,154,104,.45); } 70%,100% { box-shadow: 0 0 0 8px rgba(28,154,104,0); } }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(23,160,107,.5); } 70%, 100% { box-shadow: 0 0 0 8px rgba(23,160,107,0); } }
+  .slots { display: inline-flex; gap: 3px; }
+  .slots i { width: 14px; height: 6px; border-radius: 3px; background: var(--quiet); }
+  .slots i.on { background: var(--accent); }
 
-  /* how it works */
-  .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
-  .step { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; display: flex; gap: 14px; align-items: flex-start; }
-  .step .n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--soft); color: var(--muted); font-weight: 700; font-size: 13px;
-    display: grid; place-items: center; }
-  .step b { display: block; font-size: 14px; margin-bottom: 2px; }
-  .step span { color: var(--muted); font-size: 13px; line-height: 1.45; display: block; }
+  /* ---------- explainer ---------- */
+  .explain { display: flex; align-items: center; gap: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px 20px; margin-bottom: 20px; box-shadow: var(--shadow); }
+  .explain ol { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex: 1; align-items: center; flex-wrap: wrap; }
+  .explain li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); }
+  .explain li b { color: var(--ink); font-weight: 600; }
+  .explain li .n { width: 22px; height: 22px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-size: 11.5px; font-weight: 700; color: var(--muted); flex: none; }
+  .explain .arrow { color: var(--faint); margin: 0 4px; }
+  .x { border: 0; background: transparent; color: var(--faint); cursor: pointer; width: 28px; height: 28px; border-radius: 8px; font-size: 18px; line-height: 1; }
+  .x:hover { background: var(--soft); color: var(--ink); }
 
-  .notice { background: var(--warn-soft); color: var(--warn); border-radius: 12px; padding: 10px 16px; margin-bottom: 24px; font-size: 13.5px; }
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 20px; align-items: start; }
 
-  /* summary */
-  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 28px; }
-  .sum { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow); }
-  .sum .num { font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
-  .sum .lbl { color: var(--muted); font-size: 13px; margin-top: 4px; display: flex; align-items: center; gap: 7px; }
-  .sum .lbl i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
 
-  /* list header */
-  .list-head { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; flex-wrap: wrap; }
-  .list-head h2 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
-  .tabs { display: inline-flex; background: var(--soft); border-radius: 11px; padding: 3px; gap: 2px; }
-  .tabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 13px; border-radius: 8px; cursor: pointer; }
-  .tabs button:hover { color: var(--ink); }
-  .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
-  .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); }
+  /* ---------- list ---------- */
+  .list { overflow: hidden; }
+  .list-head { padding: 16px 16px 14px; border-bottom: 1px solid var(--line); }
+  .totals { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+  .totals .big { font-size: 26px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+  .totals .sub { color: var(--muted); font-size: 13px; }
+  .split { display: flex; height: 8px; border-radius: 5px; overflow: hidden; background: var(--soft); gap: 2px; }
+  .split span { display: block; height: 100%; transition: flex .4s; }
+  .split-key { display: flex; gap: 14px; margin-top: 10px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+  .split-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .split-key b { color: var(--ink); font-weight: 600; margin-right: 3px; }
+  .tabs { display: flex; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tabs button { border: 0; background: transparent; padding: 5px 11px; border-radius: 8px; font-size: 13px; font-weight: 550; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .tabs button:hover { background: var(--soft); color: var(--ink); }
+  .tabs button.on { background: var(--ink); color: var(--panel); }
+  .rows { max-height: calc(100vh - 360px); min-height: 220px; overflow-y: auto; }
+  .row { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent;
+    padding: 13px 16px; cursor: pointer; border-bottom: 1px solid var(--line); position: relative; transition: background .12s; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: var(--hover); }
+  .row:focus-visible { outline: none; box-shadow: inset var(--ring); }
+  .row.sel { background: var(--soft); }
+  .row.sel::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+  .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; }
+  .ico svg { width: 17px; height: 17px; }
+  .t-ok .ico { background: var(--ok-bg); color: var(--ok); } .t-warn .ico { background: var(--warn-bg); color: var(--warn); }
+  .t-bad .ico { background: var(--bad-bg); color: var(--bad); } .t-idle .ico { background: var(--idle-bg); color: var(--idle); }
+  .row .title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .row .meta { color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+  .row .pct { text-align: right; font-weight: 650; font-size: 15px; letter-spacing: -.02em; }
+  .row .pct small { display: block; color: var(--faint); font-weight: 450; font-size: 11.5px; letter-spacing: 0; }
+  .row .mini { grid-column: 2 / -1; margin-top: -2px; }
+  .livechip { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: var(--accent); background: var(--bad-bg); padding: 1px 7px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; }
+  .livechip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  /* ticks (timeline) */
+  .ticks { display: flex; gap: 2px; align-items: center; height: 18px; }
+  .ticks i { flex: 1; min-width: 2px; height: 100%; border-radius: 2px; background: var(--quiet); }
+  .ticks i.human { background: var(--human); } .ticks i.syn { background: var(--syn); }
+  .ticks i.quiet { height: 40%; opacity: .8; } .ticks i.none { height: 18%; opacity: .5; }
+  .ticks.big { height: 46px; gap: 3px; } .ticks.big i { border-radius: 4px; }
+  .ticks.mini { height: 12px; gap: 1.5px; } .ticks.mini i { border-radius: 1.5px; }
+
+  /* ---------- detail ---------- */
+  .detail { position: sticky; top: 20px; padding: 28px 30px 30px; min-height: 420px; }
+  .d-top { display: flex; gap: 16px; align-items: flex-start; }
+  .d-ico { width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center; flex: none; }
+  .d-ico svg { width: 26px; height: 26px; }
+  .t-ok .d-ico { background: var(--ok-bg); color: var(--ok); } .t-warn .d-ico { background: var(--warn-bg); color: var(--warn); }
+  .t-bad .d-ico { background: var(--bad-bg); color: var(--bad); } .t-idle .d-ico { background: var(--idle-bg); color: var(--idle); }
+  .d-top h2 { margin: 2px 0 4px; font-size: 24px; letter-spacing: -.03em; line-height: 1.2; }
+  .d-top p { margin: 0; color: var(--muted); font-size: 15px; max-width: 54ch; }
+  .d-when { margin-left: auto; color: var(--faint); font-size: 13px; white-space: nowrap; text-align: right; }
+
+  .sec { margin-top: 30px; }
+  .sec h3 { margin: 0 0 12px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .sec h3 em { font-style: normal; letter-spacing: 0; text-transform: none; color: var(--muted); font-weight: 500; font-size: 12.5px; margin-left: auto; }
+
+  /* gauge */
+  .gauge { position: relative; height: 12px; border-radius: 6px; background: var(--soft); margin: 34px 0 26px; }
+  .gauge .fill { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--ok); transition: width .5s cubic-bezier(.2,.8,.2,1); min-width: 0; }
+  .t-warn .gauge .fill { background: var(--warn); } .t-bad .gauge .fill { background: var(--bad); } .t-idle .gauge .fill { background: var(--idle); }
+  .gauge .line { position: absolute; top: -7px; bottom: -7px; width: 2px; background: var(--ink); border-radius: 2px; opacity: .55; }
+  .gauge .line span { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); white-space: nowrap; font-weight: 500; }
+  .gauge .line.r span { left: auto; right: -1px; transform: none; }
+  .gauge-axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin-top: -14px; }
+  .sec h3 em.big-pct { font-size: 22px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); }
+  .t-warn em.big-pct { color: var(--warn); } .t-bad em.big-pct { color: var(--bad); } .t-ok em.big-pct { color: var(--ok); }
+
+  .axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin-top: 9px; }
+  .marker { position: relative; height: 0; }
+  .marker div { position: absolute; top: -52px; bottom: auto; height: 54px; width: 2px; background: var(--ink); opacity: .8; border-radius: 2px; transform: translateX(-1px); }
+  .marker div.r span { left: auto; right: 0; transform: none; }
+  .marker div span { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 6px; white-space: nowrap; }
+  .tickwrap { padding-top: 22px; }
+
+  .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); margin-top: 14px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
-  /* call card */
-  .calls { display: flex; flex-direction: column; gap: 12px; }
-  .call { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; position: relative; }
-  .call::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--idle); }
-  .call.ok::before { background: var(--ok); } .call.warn::before { background: var(--warn); } .call.bad::before { background: var(--bad); }
-  .call-main { padding: 18px 22px 18px 26px; cursor: pointer; }
-  .call-main:hover { background: color-mix(in srgb, var(--soft) 45%, transparent); }
-  .top { display: flex; align-items: center; gap: 12px; }
-  .badge { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; flex: none; }
-  .badge svg { width: 18px; height: 18px; }
-  .ok .badge { background: var(--ok-soft); color: var(--ok); } .warn .badge { background: var(--warn-soft); color: var(--warn); }
-  .bad .badge { background: var(--bad-soft); color: var(--bad); } .idle .badge { background: var(--idle-soft); color: var(--idle); }
-  .headline { font-size: 16.5px; font-weight: 650; letter-spacing: -.015em; line-height: 1.25; }
-  .when { color: var(--faint); font-size: 13px; margin-left: auto; text-align: right; white-space: nowrap; }
-  .live-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--accent);
-    background: var(--bad-soft); padding: 2px 9px; border-radius: 999px; margin-left: 10px; vertical-align: 2px; }
-  .live-tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
-  .why { margin: 8px 0 14px 46px; color: var(--muted); font-size: 14px; }
+  /* steps */
+  .steps { list-style: none; margin: 0; padding: 0; position: relative; }
+  .steps::before { content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+  .steps li { position: relative; padding: 0 0 16px 30px; }
+  .steps li:last-child { padding-bottom: 0; }
+  .steps li::before { content: ""; position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); border: 3px solid var(--idle); }
+  .steps li.ok::before { border-color: var(--ok); } .steps li.warn::before { border-color: var(--warn); } .steps li.bad::before { border-color: var(--bad); }
+  .steps b { font-weight: 600; } .steps time { color: var(--faint); font-size: 12.5px; margin-left: 8px; }
+  .steps p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
 
-  /* timeline */
-  .tl { margin-left: 46px; }
-  .bar { position: relative; display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--silence); }
-  .bar span { display: block; height: 100%; }
-  .bar .synthetic { background: var(--syn); } .bar .non-synthetic { background: var(--human); } .bar .no-content { background: var(--silence); }
-  .marks { position: relative; height: 0; }
-  .mark { position: absolute; top: -18px; width: 2px; height: 24px; background: var(--ink); border-radius: 2px; transform: translateX(-1px); opacity: .85; }
-  .axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin-top: 7px; }
-  .empty-bar { height: 12px; border-radius: 6px; background: var(--soft); }
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .fact { background: var(--panel); padding: 14px 16px; min-width: 0; }
+  .fact small { display: block; color: var(--faint); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 3px; }
+  .fact div { font-weight: 600; font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
+  .fact.wide { grid-column: span 3; }
+  .copy { border: 1px solid var(--line); background: var(--soft); border-radius: 7px; font-size: 11.5px; padding: 1px 8px; margin-left: 8px; cursor: pointer; color: var(--muted); font-weight: 500; }
+  .copy:hover { color: var(--ink); }
 
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0 46px; }
-  .chip { font-size: 12.5px; color: var(--muted); background: var(--soft); padding: 3px 11px; border-radius: 999px; }
-  .chip.strong { color: var(--ink); font-weight: 600; }
+  .empty { text-align: center; padding: 72px 28px; color: var(--muted); }
+  .empty svg { width: 44px; height: 44px; color: var(--faint); margin-bottom: 14px; }
+  .empty b { display: block; font-size: 17px; color: var(--ink); margin-bottom: 6px; letter-spacing: -.02em; }
+  .empty p { margin: 0 auto; max-width: 40ch; }
+  footer { margin-top: 26px; color: var(--faint); font-size: 12.5px; text-align: center; }
 
-  /* details */
-  .more { border-top: 1px solid var(--line); background: var(--soft); padding: 18px 26px 20px 26px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; }
-  .more h4 { margin: 0 0 10px; font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
-  .log { list-style: none; margin: 0; padding: 0; }
-  .log li { display: flex; gap: 10px; padding: 0 0 10px; font-size: 13.5px; }
-  .log time { flex: none; width: 48px; color: var(--faint); font-size: 12.5px; padding-top: 1px; }
-  .log b { text-transform: capitalize; }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; margin: 0; }
-  .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-all; }
-
-  .empty { background: var(--card); border: 1px dashed var(--line); border-radius: 18px; text-align: center; padding: 56px 24px; color: var(--muted); }
-  .empty b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
-  footer { margin-top: 28px; text-align: center; color: var(--faint); font-size: 12.5px; }
-
-  @media (max-width: 760px) {
-    .how, .summary { grid-template-columns: 1fr 1fr; } .how { grid-template-columns: 1fr; }
-    .more { grid-template-columns: 1fr; } .why, .tl, .chips { margin-left: 0; }
-    .when { display: none; } .legend { display: none; }
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; } .detail { position: static; } .rows { max-height: none; }
+    .tag, .explain { display: none; } .facts { grid-template-columns: 1fr 1fr; } .fact.wide, .fact:nth-child(3) { grid-column: span 2; }
   }
+  @media (max-width: 640px) {
+    .shell { padding: 0 16px 36px; } .brand { white-space: nowrap; } .bar { gap: 8px; } .bar .pill.velma { display: none; }
+    .detail { padding: 22px 20px; } .d-top { flex-wrap: wrap; } .d-when { display: none; } .d-top h2 { font-size: 21px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
+<div class="shell">
+  <header class="bar">
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></div>
-    <div><h1>Call Router</h1><p>Checks whether a caller's voice is real or AI-generated, while the call is still going.</p></div>
+    <span class="brand">Call Router</span>
+    <span class="tag">Is the caller a real person?</span>
     <div class="grow"></div>
-    <div class="live"><span class="dot off" id="dot"></span><span id="status">Connecting</span></div>
+    <span class="pill practice" id="practice" hidden title="No Twilio account is connected. Decisions are recorded but nothing is sent to the phone call.">Practice mode</span>
+    <span class="pill velma" title="How many of Velma's listening slots are in use"><span>Velma</span><span class="slots" id="slots"></span></span>
+    <span class="pill"><span class="dot off" id="dot"></span><span id="status">Connecting</span></span>
   </header>
 
-  <section class="how">
-    <div class="step"><div class="n">1</div><div><b>A call comes in</b><span>Twilio answers it and sends the caller's audio here as it happens.</span></div></div>
-    <div class="step"><div class="n">2</div><div><b>Velma listens</b><span>Modulate's Velma marks every few seconds of speech as real or synthetic.</span></div></div>
-    <div class="step"><div class="n">3</div><div><b>We act on it</b><span>Real voice: the call carries on. Mostly synthetic: it goes to a person, or is ended.</span></div></div>
+  <section class="explain" id="explain">
+    <ol>
+      <li><span class="n">1</span><span><b>A call comes in</b> and its audio streams here</span></li><span class="arrow">→</span>
+      <li><span class="n">2</span><span><b>Velma listens</b> and marks the voice real or AI</span></li><span class="arrow">→</span>
+      <li><span class="n">3</span><span><b>We act</b>: carry on, send to a person, or end it</span></li>
+    </ol>
+    <button class="x" id="closeExplain" aria-label="Hide explanation" title="Hide">×</button>
   </section>
 
-  <div id="dryrun" class="notice" hidden><b>Practice mode.</b> No Twilio account is connected, so nothing is really sent to the phone call. Decisions are only recorded here.</div>
-
-  <section class="summary" id="summary"></section>
-
-  <div class="list-head">
-    <h2>Calls</h2>
-    <div class="tabs" id="tabs">
-      <button data-f="all" class="on">All</button><button data-f="ok">Let through</button>
-      <button data-f="review">Sent to review</button><button data-f="block">Ended</button><button data-f="unchecked">Not checked</button>
-    </div>
-    <div class="grow"></div>
-    <div class="legend"><span><i style="background:var(--human)"></i>Real voice</span><span><i style="background:var(--syn)"></i>AI-generated</span><span><i style="background:var(--silence)"></i>Silence</span></div>
-  </div>
-  <section class="calls" id="calls"></section>
+  <main class="layout">
+    <section class="card list">
+      <div class="list-head" id="head"></div>
+      <div class="tabs" id="tabs">
+        <button data-f="all" class="on">All</button><button data-f="ok">Passed</button><button data-f="review">Review</button>
+        <button data-f="block">Ended</button><button data-f="unchecked">Unchecked</button>
+      </div>
+      <div class="rows" id="rows" role="listbox" aria-label="Calls"></div>
+    </section>
+    <section class="card detail" id="detail"></section>
+  </main>
   <footer>Results are signals, not proof. An AI voice is not automatically a scam: assistants that call on someone's behalf sound synthetic too.</footer>
 </div>
 
@@ -156,146 +219,212 @@
 const params = new URLSearchParams(location.search);
 const token = params.get("token") || sessionStorage.getItem("dashToken") || "";
 if (token) sessionStorage.setItem("dashToken", token);
-const open = new Set();
-let filter = "all", last = null;
+if (localStorage.getItem("hideExplain")) document.getElementById("explain").hidden = true;
+document.getElementById("closeExplain").onclick = () => { document.getElementById("explain").hidden = true; localStorage.setItem("hideExplain", "1"); };
+
+let data = null, filter = "all", selected = null, userPicked = false;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const secs = ms => (ms / 1000).toFixed(1) + "s";
 const pct = x => Math.round(x * 100) + "%";
-const ICON = {
-  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/></svg>',
-  bad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-  idle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>',
-};
-
-const PROBLEMS = {
-  velma_unavailable: "Velma could not be reached.",
-  velma_auth: "Velma rejected the API key.",
-  velma_credits: "The Velma account is out of credits.",
-  velma_capacity: "All of Velma's listening slots were busy.",
-  bad_audio: "Velma could not read the audio.",
-  scoring_stall: "Velma stopped answering.",
-  no_speech: "The caller said almost nothing.",
-};
-
-// Turn a stored call into plain words.
-function describe(c) {
-  const ended = c.status === "completed";
-  const speech = secs(c.speech_ms), share = pct(c.share);
-  const problem = PROBLEMS[c.reason];
-  let tone = "idle", headline, why;
-  if (c.decision === "pending") {
-    headline = ended ? "Not enough to judge" : "Listening…";
-    why = ended ? "The call ended before the caller said enough." : "Waiting to hear enough of the caller's voice.";
-  } else if (problem && c.decision === "allow") {
-    tone = c.reason === "no_speech" ? "ok" : "idle";
-    headline = c.reason === "no_speech" ? "Nothing to check" : "Let through without checking";
-    why = problem + (c.reason === "no_speech" ? "" : " The call was not interrupted.");
-  } else if (problem) {
-    tone = c.decision === "block" ? "bad" : "warn";
-    headline = c.decision === "block" ? "Call ended, could not check the voice" : "Sent to a person, could not check the voice";
-    why = problem + " Better safe than sorry, so a person takes over.";
-  } else if (c.decision === "allow") {
-    tone = "ok"; headline = "Sounded like a real person";
-    why = !c.speech_ms ? "No AI-generated speech detected."
-      : c.synthetic_ms === 0 ? `None of the caller's ${speech} of speech looked AI-generated.`
-      : `Only ${share} of the caller's ${speech} of speech looked AI-generated.`;
-  } else if (c.decision === "review") {
-    tone = "warn"; headline = ended && c.action_status === "skipped" ? "Flagged for follow-up" : "Sent to a person to check";
-    why = `${share} of the caller's ${speech} of speech sounded AI-generated.` +
-      (c.action_status === "skipped" ? " The call had already ended, so it was flagged instead." : "");
-  } else {
-    tone = "bad"; headline = "Call ended: AI voice";
-    why = `${share} of the caller's ${speech} of speech sounded AI-generated, and Velma was very sure.`;
-  }
-  return { tone, headline, why };
-}
-
-const ACTION = {
-  dry_run: "Practice mode: nothing sent to the call", sent: "Call was redirected", failed: "Could not reach Twilio",
-  skipped: "Call had already ended",
-};
-function actionText(c) {
-  if (!c.action_status) return "";
-  if (c.action_status === "sent") return c.decision === "block" ? "Call was hung up" : "Call was moved to a person";
-  return ACTION[c.action_status] || c.action_status;
-}
-
-function timeAgo(t) {
+const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function ago(t) {
   const s = Math.max(0, Math.round(Date.now() / 1000 - t));
   if (s < 5) return "just now"; if (s < 60) return s + "s ago";
   if (s < 3600) return Math.floor(s / 60) + " min ago"; return Math.floor(s / 3600) + " h ago";
 }
 
-function timeline(c) {
-  const segs = c.segments || [];
-  if (!segs.length) return '<div class="tl"><div class="empty-bar"></div></div>';
-  const end = segs[segs.length - 1][1];
-  const bar = segs.map(([a, b, v]) => `<span class="${esc(v)}" style="flex:${b - a}" title="${secs(a)} to ${secs(b)}: ${esc(v)}"></span>`).join("");
-  const marks = (c.events || []).filter(e => (e.action === "review" || e.action === "block") && e.at_ms < end * 0.98)
-    .map(e => `<div class="mark" style="left:${Math.min(100, e.at_ms / end * 100)}%" title="${esc(e.action)} at ${secs(e.at_ms)}"></div>`).join("");
-  return `<div class="tl"><div class="bar">${bar}</div><div class="marks">${marks}</div>
-    <div class="axis"><span>0s</span><span>${secs(end)} of audio</span></div></div>`;
-}
+const SVG = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = {
+  ok: SVG('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.6),
+  warn: SVG('<circle cx="12" cy="8" r="3.4"/><path d="M5.5 20.5c.6-3.7 3.2-5.6 6.5-5.6s5.9 1.9 6.5 5.6"/>'),
+  bad: SVG('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', 2.6),
+  idle: SVG('<path d="M6 12h.01M12 12h.01M18 12h.01"/>', 3.2),
+};
 
-function details(c) {
-  const log = (c.events || []).map(e => `<li><time>${secs(e.at_ms)}</time><div><b>${esc(e.action)}</b>: ${esc(e.detail)}</div></li>`).join("");
-  return `<div class="more">
-    <div><h4>What happened, step by step</h4>${log ? `<ul class="log">${log}</ul>` : '<p style="margin:0;color:var(--muted)">Nothing decided yet.</p>'}</div>
-    <div><h4>Technical details</h4><dl class="kv">
-      <dt>Call ID</dt><dd class="mono">${esc(c.call_sid)}</dd><dt>Reason code</dt><dd class="mono">${esc(c.reason)}</dd>
-      <dt>Speech heard</dt><dd>${secs(c.speech_ms)} (${secs(c.synthetic_ms)} synthetic)</dd></dl></div></div>`;
-}
+const PROBLEM = {
+  velma_unavailable: "Velma could not be reached.", velma_auth: "Velma rejected the API key.",
+  velma_credits: "The Velma account is out of credits.", velma_capacity: "All of Velma's listening slots were busy.",
+  bad_audio: "Velma could not read the audio.", scoring_stall: "Velma stopped answering.", no_speech: "The caller said almost nothing.",
+};
 
-function card(c) {
-  const d = describe(c), isOpen = open.has(c.call_sid);
-  const live = c.status === "screening" ? '<span class="live-tag">LIVE</span>' : "";
-  const act = actionText(c);
-  const chips = [`<span class="chip">Caller ${esc(c.caller || "unknown")}</span>`];
-  if (c.speech_ms) chips.push(`<span class="chip strong">${pct(c.share)} synthetic</span><span class="chip">${secs(c.speech_ms)} of speech</span>`);
-  if (act) chips.push(`<span class="chip">${esc(act)}</span>`);
-  return `<article class="call ${d.tone}" data-sid="${esc(c.call_sid)}">
-    <div class="call-main">
-      <div class="top"><div class="badge">${ICON[d.tone]}</div><div class="headline">${esc(d.headline)}${live}</div>
-        <div class="when">${new Date(c.started_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${timeAgo(c.started_at)}</div></div>
-      <p class="why">${esc(d.why)}</p>${timeline(c)}<div class="chips">${chips.join("")}</div>
-    </div>${isOpen ? details(c) : ""}</article>`;
-}
-
-function kind(c) {
-  if (c.unscreened) return "unchecked";
-  return c.decision === "allow" ? "ok" : c.decision;
-}
-
-function render(data) {
-  last = data;
-  document.getElementById("dryrun").hidden = !data.dry_run;
-  const n = data.counts || {}, total = Object.values(n).reduce((a, b) => a + b, 0);
-  const sum = (num, label, color) => `<div class="sum"><div class="num">${num}</div><div class="lbl"><i style="background:${color}"></i>${label}</div></div>`;
-  document.getElementById("summary").innerHTML =
-    sum(total, "Calls checked", "var(--idle)") + sum(n.allow || 0, "Let through", "var(--ok)") +
-    sum(n.review || 0, "Sent to review", "var(--warn)") + sum(n.block || 0, "Ended", "var(--bad)");
-  const calls = data.calls.filter(c => filter === "all" || kind(c) === filter);
-  const host = document.getElementById("calls");
-  if (!calls.length) {
-    host.innerHTML = `<div class="empty"><b>${data.calls.length ? "Nothing in this tab" : "No calls yet"}</b>${data.calls.length ? "Try another tab." : "Calls show up here the moment Twilio connects one."}</div>`;
-    return;
+// Everything the UI says about a call, in plain words.
+function describe(c) {
+  const ended = c.status === "completed", speech = secs(c.speech_ms), share = pct(c.share), problem = PROBLEM[c.reason];
+  const r = { tone: "idle", short: "", head: "", why: "", kind: c.unscreened ? "unchecked" : c.decision === "allow" ? "ok" : c.decision };
+  if (c.decision === "pending") {
+    Object.assign(r, ended ? { short: "Too short to judge", head: "Not enough to judge", why: "The call ended before the caller said enough." }
+                           : { short: "Listening…", head: "Listening…", why: "Waiting to hear enough of the caller's voice." });
+  } else if (problem && c.decision === "allow") {
+    const quiet = c.reason === "no_speech";
+    Object.assign(r, { tone: quiet ? "ok" : "idle", short: quiet ? "Silent call" : "Not checked",
+      head: quiet ? "Nothing to check" : "Let through without checking", why: problem + (quiet ? "" : " The call was not interrupted.") });
+  } else if (problem) {
+    const end = c.decision === "block";
+    Object.assign(r, { tone: end ? "bad" : "warn", short: "Could not check",
+      head: end ? "Call ended, could not check the voice" : "Sent to a person, could not check the voice",
+      why: problem + " Better safe than sorry, so a person takes over." });
+  } else if (c.decision === "allow") {
+    Object.assign(r, { tone: "ok", short: "Real voice", head: "Sounded like a real person",
+      why: !c.speech_ms ? "No AI-generated speech detected."
+         : c.synthetic_ms === 0 ? `None of the caller's ${speech} of speech looked AI-generated.`
+         : `Only ${share} of the caller's ${speech} of speech looked AI-generated.` });
+  } else if (c.decision === "review") {
+    const late = c.action_status === "skipped";
+    Object.assign(r, { tone: "warn", short: late ? "Flagged" : "Sent to a person", head: late ? "Flagged for follow-up" : "Sent to a person to check",
+      why: `${share} of the caller's ${speech} of speech sounded AI-generated.` + (late ? " The call had already ended, so it was flagged instead." : "") });
+  } else {
+    Object.assign(r, { tone: "bad", short: "Call ended", head: "Call ended: AI voice",
+      why: `${share} of the caller's ${speech} of speech sounded AI-generated, and Velma was very sure.` });
   }
-  host.innerHTML = calls.map(card).join("");
+  return r;
 }
 
-document.getElementById("calls").addEventListener("click", e => {
-  const main = e.target.closest(".call-main"); if (!main) return;
-  const sid = main.closest(".call").dataset.sid;
-  open.has(sid) ? open.delete(sid) : open.add(sid);
-  if (last) render(last);
+function actionText(c) {
+  const m = { dry_run: "Not sent (practice mode)", failed: "Could not reach Twilio", skipped: "Call had already ended",
+    sent: c.decision === "block" ? "Call was hung up" : "Moved to a person" };
+  return c.action_status ? (m[c.action_status] || c.action_status) : "No action needed";
+}
+
+// One tick per time slice, coloured by the verdict at that moment.
+function ticks(c, cls, maxTicks) {
+  const segs = c.segments || [];
+  if (!segs.length) return `<div class="ticks ${cls}">${'<i class="none"></i>'.repeat(Math.min(maxTicks, 24))}</div>`;
+  const end = segs[segs.length - 1][1];
+  const n = Math.max(1, Math.min(maxTicks, Math.ceil(end / 500)));
+  const step = end / n;
+  let out = "", si = 0;
+  for (let i = 0; i < n; i++) {
+    const mid = (i + .5) * step;
+    while (si < segs.length - 1 && segs[si][1] <= mid) si++;
+    const [a, b, v] = segs[si];
+    const k = mid < a || mid > b ? "none" : v === "synthetic" ? "syn" : v === "non-synthetic" ? "human" : "quiet";
+    out += `<i class="${k}" title="${secs(i * step)} to ${secs((i + 1) * step)}"></i>`;
+  }
+  return `<div class="ticks ${cls}">${out}</div>`;
+}
+
+function rowHTML(c) {
+  const d = describe(c);
+  const live = c.status === "screening" ? '<span class="livechip">LIVE</span>' : "";
+  const pctText = c.speech_ms ? `${pct(c.share)}<small>synthetic</small>` : "";
+  return `<button class="row t-${d.tone} ${c.call_sid === selected ? "sel" : ""}" data-sid="${esc(c.call_sid)}" role="option" aria-selected="${c.call_sid === selected}">
+    <div class="ico">${ICON[d.tone]}</div>
+    <div><div class="title">${esc(d.short)}${live}</div><div class="meta">${clock(c.started_at)} · ${ago(c.started_at)} · ${esc(c.caller || "unknown")}</div></div>
+    <div class="pct">${pctText}</div>
+    <div class="mini">${ticks(c, "mini", 48)}</div></button>`;
+}
+
+function gauge(c) {
+  const t = data.thresholds || { review_share: .5, block_share: .9 };
+  const share = Math.max(0, Math.min(1, c.share));
+  const lines = [[t.review_share, "Review at"]];
+  if (t.block_share <= 1) lines.push([t.block_share, "End at"]);
+  const marks = lines.map(([v, l]) => `<div class="line ${v > .78 ? "r" : ""}" style="left:${v * 100}%"><span>${l} ${pct(v)}</span></div>`).join("");
+  return `<div class="gauge"><div class="fill" style="width:${share * 100}%"></div>${marks}</div>
+    <div class="gauge-axis"><span>0% real</span><span>100% AI-generated</span></div>`;
+}
+
+function markers(c) {
+  const segs = c.segments || [];
+  if (!segs.length) return "";
+  const end = segs[segs.length - 1][1];
+  const m = (c.events || []).filter(e => e.action === "review" || e.action === "block").slice(-1)
+    .filter(e => e.at_ms > 0 && e.at_ms < end * 0.97)
+    .map(e => { const left = e.at_ms / end * 100;
+      return `<div class="${left > 78 ? "r" : ""}" style="left:${left}%"><span>${e.action === "block" ? "Ended" : "Sent to a person"} · ${secs(e.at_ms)}</span></div>`; }).join("");
+  return m ? `<div class="marker">${m}</div>` : "";
+}
+
+function steps(c) {
+  const tone = a => a === "allow" ? "ok" : a === "review" ? "warn" : a === "block" ? "bad" : "";
+  const label = { allow: "Looks fine so far", review: "Sent to a person", block: "Call ended", pending: "Listening" };
+  const items = (c.events || []).filter(e => e.action !== "pending").map(e =>
+    `<li class="${tone(e.action)}"><b>${label[e.action] || esc(e.action)}</b><time>at ${secs(e.at_ms)}</time><p>${esc(e.detail)}</p></li>`).join("");
+  return items ? `<ul class="steps">${items}</ul>` : '<p style="margin:0;color:var(--muted)">Nothing decided yet.</p>';
+}
+
+function detailHTML(c) {
+  const d = describe(c);
+  const live = c.status === "screening" ? ' <span class="livechip">LIVE</span>' : "";
+  const hasShare = c.speech_ms > 0;
+  return `<div class="t-${d.tone}">
+    <div class="d-top"><div class="d-ico">${ICON[d.tone]}</div>
+      <div><h2>${esc(d.head)}${live}</h2><p>${esc(d.why)}</p></div>
+      <div class="d-when">${clock(c.started_at)}<br>${ago(c.started_at)}</div></div>
+    ${hasShare ? `<div class="sec"><h3>How much sounded AI-generated<em class="big-pct">${pct(c.share)}</em></h3>${gauge(c)}</div>` : ""}
+    <div class="sec"><h3>The caller's voice, second by second</h3>
+      <div class="tickwrap">${markers(c)}${ticks(c, "big", 90)}</div>
+      <div class="axis"><span>0s</span><span>${(c.segments || []).length ? secs(c.segments[c.segments.length - 1][1]) : ""}</span></div>
+      <div class="legend"><span><i style="background:var(--human)"></i>Real voice</span><span><i style="background:var(--syn)"></i>AI-generated</span><span><i style="background:var(--quiet)"></i>Silence</span></div></div>
+    <div class="sec"><h3>What happened</h3>${steps(c)}</div>
+    <div class="sec"><h3>Details</h3><div class="facts">
+      <div class="fact"><small>Caller</small><div>${esc(c.caller || "Unknown")}</div></div>
+      <div class="fact"><small>Speech heard</small><div>${secs(c.speech_ms)}</div></div>
+      <div class="fact"><small>Action</small><div title="${esc(actionText(c))}">${esc(actionText(c))}</div></div>
+      <div class="fact wide"><small>Call ID</small><div class="mono" style="font-size:12.5px">${esc(c.call_sid)}<button class="copy" data-copy="${esc(c.call_sid)}">Copy</button></div></div>
+    </div></div></div>`;
+}
+
+function emptyDetail(hasCalls) {
+  return `<div class="empty">${SVG('<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/>', 1.6)}
+    <b>${hasCalls ? "Pick a call" : "Waiting for the first call"}</b>
+    <p>${hasCalls ? "Select a call on the left to see how it was judged." : "As soon as Twilio connects a call, it shows up here and is judged live."}</p></div>`;
+}
+
+function headHTML() {
+  const n = data.counts || {}, total = Object.values(n).reduce((a, b) => a + b, 0);
+  const seg = (k, color) => `<span style="flex:${n[k] || 0};background:${color}"></span>`;
+  const key = (k, label, color) => `<span><i style="background:${color}"></i><b>${n[k] || 0}</b>${label}</span>`;
+  return `<div class="totals"><span class="big">${total}</span><span class="sub">${total === 1 ? "call checked" : "calls checked"}</span></div>
+    <div class="split">${total ? seg("allow", "var(--ok)") + seg("review", "var(--warn)") + seg("block", "var(--bad)") + seg("pending", "var(--idle)") : ""}</div>
+    <div class="split-key">${key("allow", "let through", "var(--ok)")}${key("review", "to review", "var(--warn)")}${key("block", "ended", "var(--bad)")}</div>`;
+}
+
+let lastKey = "", lastAt = 0;
+function render(force = true) {
+  if (!data) return;
+  const key = JSON.stringify([data, selected, filter]);
+  if (!force && key === lastKey && Date.now() - lastAt < 10000) return;  // nothing changed: keep focus and scroll
+  lastKey = key; lastAt = Date.now();
+  const rowsEl = document.getElementById("rows"), scroll = rowsEl.scrollTop;
+  const focused = document.activeElement?.classList?.contains("row") ? document.activeElement.dataset.sid : null;
+  document.getElementById("practice").hidden = !data.dry_run;
+  const used = data.velma_streams_in_use, max = data.velma_streams_max;
+  document.getElementById("slots").innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < used ? "on" : ""}"></i>`).join("");
+  document.getElementById("head").innerHTML = headHTML();
+
+  const calls = data.calls.filter(c => filter === "all" || describe(c).kind === filter);
+  if (!userPicked || !data.calls.some(c => c.call_sid === selected)) selected = (calls[0] || data.calls[0] || {}).call_sid || null;
+  const rows = document.getElementById("rows");
+  rows.innerHTML = calls.length ? calls.map(rowHTML).join("")
+    : `<div class="empty" style="padding:48px 20px"><b>${data.calls.length ? "Nothing here" : "No calls yet"}</b><p>${data.calls.length ? "No calls match this filter." : "Calls appear here as they happen."}</p></div>`;
+  const cur = data.calls.find(c => c.call_sid === selected);
+  document.getElementById("detail").innerHTML = cur ? detailHTML(cur) : emptyDetail(data.calls.length > 0);
+  rowsEl.scrollTop = scroll;
+  if (focused) document.querySelector(`.row[data-sid="${focused}"]`)?.focus();
+}
+
+document.getElementById("rows").addEventListener("click", e => {
+  const row = e.target.closest(".row"); if (!row) return;
+  selected = row.dataset.sid; userPicked = true; render();
+});
+document.getElementById("rows").addEventListener("keydown", e => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const rows = [...document.querySelectorAll(".row")], i = rows.findIndex(r => r.dataset.sid === selected);
+  const next = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+  if (!next) return;
+  e.preventDefault(); selected = next.dataset.sid; userPicked = true; render();
+  document.querySelector(`.row[data-sid="${selected}"]`)?.focus();
 });
 document.getElementById("tabs").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  filter = b.dataset.f;
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  if (last) render(last);
+  filter = b.dataset.f; userPicked = false;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b)); render();
+});
+document.getElementById("detail").addEventListener("click", e => {
+  const b = e.target.closest(".copy"); if (!b) return;
+  navigator.clipboard?.writeText(b.dataset.copy); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1200);
 });
 
 function setStatus(ok, text) {
@@ -305,9 +434,9 @@ function setStatus(ok, text) {
 async function refresh() {
   try {
     const res = await fetch("/api/calls", { headers: { "X-Dashboard-Token": token } });
-    if (res.status === 401) return setStatus(false, "Open this page with ?token=…");
-    render(await res.json());
-    setStatus(true, "Live, updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    if (res.status === 401) return setStatus(false, "Open with ?token=…");
+    data = await res.json(); render(false);
+    setStatus(true, "Live");
   } catch (err) { setStatus(false, "Disconnected"); }
 }
 refresh();

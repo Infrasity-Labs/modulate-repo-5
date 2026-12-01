@@ -151,6 +151,10 @@ def create_app(
                 "velma_streams_in_use": pool.in_use,
                 "velma_streams_max": pool.max_streams,
                 "dry_run": settings.dry_run,
+                "thresholds": {
+                    "review_share": settings.thresholds.review_share,
+                    "block_share": settings.thresholds.block_share,
+                },
             }
         )
 
