@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #f6f4ef; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+#banner { width: 1200px; height: 300px; position: relative; overflow: hidden; color: #1b1917;
+  background: radial-gradient(520px 300px at 88% -10%, rgba(229,72,61,.16), rgba(229,72,61,0) 70%), radial-gradient(420px 260px at 0% 110%, rgba(53,183,132,.14), rgba(53,183,132,0) 70%), #f6f4ef; }
+.text { position: absolute; left: 56px; top: 40px; width: 600px; }
+.kicker { display: flex; align-items: center; gap: 10px; font-size: 12.5px; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; color: #e5483d; }
+.kicker i { width: 24px; height: 24px; border-radius: 7px; background: #e5483d; display: grid; place-items: center; box-shadow: 0 4px 10px -3px rgba(229,72,61,.6); }
+.kicker svg { width: 14px; height: 14px; }
+h1 { font-size: 42px; line-height: 1.05; letter-spacing: -.035em; font-weight: 760; margin-top: 14px; }
+.sub { font-size: 15.5px; line-height: 1.5; color: #6c675f; margin-top: 12px; max-width: 500px; }
+.chips { display: flex; gap: 8px; margin-top: 18px; }
+.chip { font-size: 12.5px; font-weight: 600; color: #1b1917; background: #fff; border: 1px solid #e9e4db; padding: 5px 12px; border-radius: 999px; }
+.card { position: absolute; right: 56px; top: 34px; width: 452px; background: #fff; border: 1px solid #e9e4db; border-radius: 18px; padding: 20px 22px 18px;
+  box-shadow: 0 1px 0 rgba(27,25,23,.03), 0 24px 48px -20px rgba(27,25,23,.25); }
+.c-top { display: flex; align-items: center; gap: 10px; }
+.avatar { width: 34px; height: 34px; border-radius: 10px; background: #fcf0d6; color: #c27a06; display: grid; place-items: center; }
+.avatar svg { width: 17px; height: 17px; }
+.c-top b { font-size: 15px; letter-spacing: -.01em; display: block; line-height: 1.2; }
+.c-top span { font-size: 12px; color: #6c675f; }
+.live { margin-left: auto; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: #e5483d; background: #fde8e5; padding: 2px 9px; border-radius: 999px; }
+.pct { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #a49e95; }
+.pct em { font-style: normal; font-size: 20px; letter-spacing: -.03em; color: #c27a06; }
+.gauge { position: relative; height: 9px; border-radius: 5px; background: #f2efe9; margin-top: 10px; }
+.gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 51%; border-radius: 5px; background: #c27a06; }
+.gauge .line { position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; background: #1b1917; opacity: .5; border-radius: 2px; }
+.ticks { position: relative; display: flex; gap: 3px; height: 40px; margin-top: 40px; }
+.ticks i { flex: 1; border-radius: 3px; background: #35b784; }
+.ticks i.s { background: #ec5247; }
+.marker { position: absolute; top: -8px; height: 56px; width: 2px; background: #1b1917; border-radius: 2px; opacity: .85; }
+.marker span { position: absolute; top: -22px; right: 0; background: #1b1917; color: #fff; font-size: 10.5px; font-weight: 600; padding: 2px 9px; border-radius: 6px; white-space: nowrap; }
+.axis { display: flex; justify-content: space-between; font-size: 11px; color: #a49e95; margin-top: 8px; }
+</style></head><body><div id="banner">
+<div class="text">
+  <div class="kicker"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></i>Twilio + Velma</div>
+  <h1>Synthetic voice<br>call router</h1>
+  <div class="sub">Screen live phone calls for AI-generated voices. Real callers go through, suspicious ones go to a person, all while the call is still going.</div>
+  <div class="chips"><span class="chip">Twilio Media Streams</span><span class="chip">Velma deepfake detection</span><span class="chip">Python</span></div>
+</div>
+<div class="card">
+  <div class="c-top"><div class="avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 20.5c.6-3.7 3.2-5.6 6.5-5.6s5.9 1.9 6.5 5.6"/></svg></div>
+    <div><b>Sent to a person to check</b><span>Incoming call ***0123</span></div><span class="live">LIVE</span></div>
+  <div class="pct"><span>How much sounded AI-generated</span><em>51%</em></div>
+  <div class="gauge"><div class="fill"></div><div class="line"></div></div>
+  <div class="ticks" id="ticks"><div class="marker" id="mk"><span>Sent to a person &middot; 19.5s</span></div></div>
+  <div class="axis"><span>0s</span><span>19.5s</span></div>
+</div>
+</div>
+<script>
+const t = document.getElementById('ticks'), n = 36, mk = document.getElementById('mk');
+for (let i = 0; i < n; i++) { const e = document.createElement('i'); if (i >= 19) e.className = 's'; t.insertBefore(e, mk); }
+mk.style.left = 'calc(100% - 1px)';
+</script></body></html>
