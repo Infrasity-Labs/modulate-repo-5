@@ -29,8 +29,8 @@ The screenshot shows four calls replayed through the router against the real Vel
 You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/) (or plain `pip`).
 
 ```bash
-git clone https://github.com/modulate-ai/synthetic-voice-call-router.git
-cd synthetic-voice-call-router
+git clone https://github.com/Infrasity-Labs/modulate-repo-5.git
+cd modulate-repo-5
 uv sync            # or: python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav
