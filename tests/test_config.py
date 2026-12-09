@@ -28,8 +28,35 @@ def test_failure_actions_and_thresholds_come_from_the_environment():
 
 @pytest.mark.parametrize(
     "extra",
-    [{"ON_VELMA_AUTH": "ignore"}, {"ON_VELMA_AUTH": "pending"}, {"REVIEW_SHARE": "high"}, {"BLOCK_SHARE": "0.2"}],
+    [
+        {"ON_VELMA_AUTH": "ignore"},
+        {"ON_VELMA_AUTH": "pending"},
+        {"REVIEW_SHARE": "high"},
+        {"BLOCK_SHARE": "0.2"},
+        {"BLOCK_MIN_CONFIDENCE": "2"},
+        {"BLOCK_MIN_CONFIDENCE": "-0.5"},
+        {"REVIEW_SHARE": "nan"},
+        {"BLOCK_SHARE": "nan"},
+        {"STALL_TIMEOUT_SECONDS": "inf"},
+        {"PORT": "99999"},
+        {"PORT": "0"},
+        {"BLOCK_MIN_SPEECH_SECONDS": "16"},  # above review's 8 s: block could never fire
+    ],
 )
 def test_bad_values_are_rejected(extra):
     with pytest.raises(ConfigError):
         Settings.from_env({**GOOD, **extra})
+
+
+def test_default_thresholds_make_block_reachable():
+    t = Settings.from_env(GOOD).thresholds
+    assert t.block_min_speech_ms <= t.review_min_speech_ms and t.block_share <= 1
+
+
+def test_block_can_be_turned_off_and_then_may_ask_for_more_speech():
+    t = Settings.from_env({**GOOD, "BLOCK_SHARE": "1.01", "BLOCK_MIN_SPEECH_SECONDS": "16"}).thresholds
+    assert t.block_share == 1.01
+
+
+def test_start_timeout_is_configurable():
+    assert Settings.from_env({**GOOD, "START_TIMEOUT_SECONDS": "3"}).start_timeout_s == 3.0

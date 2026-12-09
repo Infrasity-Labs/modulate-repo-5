@@ -48,6 +48,12 @@ class CallStore:
         self._db.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         with self._lock:
+            if path != ":memory:":
+                # WAL with synchronous=NORMAL: a commit no longer waits for an fsync, which matters
+                # because the call log is written from the event loop. A crash can lose the last
+                # few updates, never corrupt the log.
+                self._db.execute("PRAGMA journal_mode=WAL")
+                self._db.execute("PRAGMA synchronous=NORMAL")
             self._db.execute(_SCHEMA)
             self._db.commit()
 

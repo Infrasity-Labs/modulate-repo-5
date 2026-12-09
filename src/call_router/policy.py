@@ -20,6 +20,7 @@ audio and lets a newer frame replace an older one where they overlap.
 from __future__ import annotations
 
 import enum
+import math
 from dataclasses import dataclass, field
 from typing import Mapping
 
@@ -39,7 +40,7 @@ class Action(str, enum.Enum):
 class FailureKind(str, enum.Enum):
     """Every way scoring can fail. Each one has its own configurable action."""
 
-    VELMA_UNAVAILABLE = "velma_unavailable"  # connect failed, 1011, 1013, dropped stream
+    VELMA_UNAVAILABLE = "velma_unavailable"  # connect failed, 1011, dropped stream
     VELMA_AUTH = "velma_auth"  # 4001, 4003, 4004: key missing, invalid or no access
     VELMA_CAPACITY = "velma_capacity"  # 4030, or no free local stream slot
     VELMA_CREDITS = "velma_credits"  # 4029 out of credits, 4031 monthly limit
@@ -95,7 +96,7 @@ class Evidence:
     speech_ms: int
     synthetic_ms: int
     speech_frames: int  # frames received that held speech
-    mean_synthetic_confidence: float  # over received synthetic frames, 0 if none
+    mean_synthetic_confidence: float  # duration-weighted, over synthetic speech still in the timeline; 0 if none
 
     @property
     def share(self) -> float:
@@ -108,6 +109,7 @@ class _Segment:
     start: int
     end: int
     verdict: str
+    confidence: float = 0.0
 
 
 class Timeline:
@@ -118,15 +120,16 @@ class Timeline:
         self._speech_ms = 0
         self._synthetic_ms = 0
         self._speech_frames = 0
-        self._synthetic_conf_sum = 0.0
-        self._synthetic_frames = 0
+        self._synthetic_conf_ms = 0.0  # sum of confidence x milliseconds over synthetic segments
 
     def _count(self, seg: _Segment, sign: int) -> None:
         if seg.verdict == NO_CONTENT:
             return
-        self._speech_ms += sign * (seg.end - seg.start)
+        length = seg.end - seg.start
+        self._speech_ms += sign * length
         if seg.verdict == SYNTHETIC:
-            self._synthetic_ms += sign * (seg.end - seg.start)
+            self._synthetic_ms += sign * length
+            self._synthetic_conf_ms += sign * length * seg.confidence
 
     def add(self, frame: Frame) -> None:
         """Record a frame. A speech verdict replaces older verdicts where windows overlap.
@@ -138,12 +141,9 @@ class Timeline:
         """
         if frame.verdict != NO_CONTENT:
             self._speech_frames += 1
-        if frame.verdict == SYNTHETIC:
-            self._synthetic_frames += 1
-            self._synthetic_conf_sum += frame.confidence
 
         if frame.verdict != NO_CONTENT:
-            self._put(frame.start_ms, frame.end_ms, frame.verdict)
+            self._put(frame.start_ms, frame.end_ms, frame.verdict, frame.confidence)
             return
         cursor = frame.start_ms
         for seg in list(self._segments):
@@ -157,7 +157,7 @@ class Timeline:
         if cursor < frame.end_ms:
             self._put(cursor, frame.end_ms, NO_CONTENT)
 
-    def _put(self, start: int, end: int, verdict: str) -> None:
+    def _put(self, start: int, end: int, verdict: str, confidence: float = 0.0) -> None:
         # Frames arrive close to in order, so only the tail is touched.
         i = len(self._segments)
         while i > 0 and self._segments[i - 1].end > start:
@@ -168,21 +168,21 @@ class Timeline:
         for seg in overlapping:
             self._count(seg, -1)
             if seg.start < start:  # left remainder survives
-                left = _Segment(seg.start, start, seg.verdict)
+                left = _Segment(seg.start, start, seg.verdict, seg.confidence)
                 self._count(left, +1)
                 rebuilt.append(left)
-        new = _Segment(start, end, verdict)
+        new = _Segment(start, end, verdict, confidence)
         self._count(new, +1)
         rebuilt.append(new)
         for seg in overlapping:
             if seg.end > end:  # right remainder survives
-                right = _Segment(max(seg.start, end), seg.end, seg.verdict)
+                right = _Segment(max(seg.start, end), seg.end, seg.verdict, seg.confidence)
                 self._count(right, +1)
                 rebuilt.append(right)
         self._segments = kept_before + rebuilt
 
     def evidence(self) -> Evidence:
-        mean = self._synthetic_conf_sum / self._synthetic_frames if self._synthetic_frames else 0.0
+        mean = self._synthetic_conf_ms / self._synthetic_ms if self._synthetic_ms > 0 else 0.0
         return Evidence(self._speech_ms, self._synthetic_ms, self._speech_frames, mean)
 
     def segments(self) -> list[tuple[int, int, str]]:
@@ -204,20 +204,34 @@ class Thresholds:
     review_share: float = 0.5
     # Speech needed before review fires on a live call. Two full windows.
     review_min_speech_ms: int = 8_000
-    # Block is stricter on every axis. Set block_share above 1.0 to disable it.
+    # Block is stricter on share and confidence. It needs the same speech as review,
+    # because review is final: a call that has been redirected cannot reach a later,
+    # higher bar. Set block_share above 1.0 to disable block.
     block_share: float = 0.9
-    block_min_speech_ms: int = 16_000
+    block_min_speech_ms: int = 8_000
     block_min_confidence: float = 0.9
 
     def validate(self) -> None:
+        for name in ("review_share", "block_share", "block_min_confidence"):
+            if not math.isfinite(getattr(self, name)):
+                raise ValueError(f"{name} must be a finite number")
         if not 0 < self.review_share <= 1:
             raise ValueError("review_share must be in (0, 1]")
+        if not 0 <= self.block_min_confidence <= 1:
+            raise ValueError("block_min_confidence must be in [0, 1]")
         if self.block_share < self.review_share:
             raise ValueError("block_share must not be below review_share")
         if self.review_min_speech_ms < self.min_speech_ms:
             raise ValueError("review_min_speech_ms must not be below min_speech_ms")
-        if self.block_min_speech_ms < self.review_min_speech_ms:
-            raise ValueError("block_min_speech_ms must not be below review_min_speech_ms")
+        if self.block_min_speech_ms < self.min_speech_ms:
+            raise ValueError("block_min_speech_ms must not be below min_speech_ms")
+        if self.block_share <= 1 and self.block_min_speech_ms > self.review_min_speech_ms:
+            # Review is final. Any call that reaches the block share has already passed the
+            # review share, so it is redirected at review_min_speech_ms and never gets further.
+            raise ValueError(
+                "block_min_speech_ms must not be above review_min_speech_ms, or block can never fire "
+                "(set block_share above 1 to turn block off)"
+            )
 
 
 @dataclass(frozen=True)

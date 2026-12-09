@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import secrets
 from dataclasses import dataclass, field
 from typing import Mapping
@@ -32,6 +33,8 @@ class Settings:
     stall_timeout_s: float = 20.0
     # Audio held while Velma connects or lags. 20 ms per Twilio chunk, so 1500 is 30 s.
     max_buffered_chunks: int = 1500
+    # A media socket that connects and never sends Twilio's start message is closed after this long.
+    start_timeout_s: float = 10.0
 
     # Twilio
     public_base_url: str = ""
@@ -93,6 +96,9 @@ class Settings:
             except ValueError:
                 problems.append(f"{name}={raw!r} is not a valid {cast.__name__}")
                 return default
+            if cast is float and not math.isfinite(value):
+                problems.append(f"{name}={raw!r} must be a finite number")
+                return default
             if value < 0:
                 problems.append(f"{name} must not be negative")
             return value
@@ -149,6 +155,7 @@ class Settings:
             capacity_wait_s=num("CAPACITY_WAIT_SECONDS", 1.0, float),
             finish_timeout_s=num("FINISH_TIMEOUT_SECONDS", 10.0, float),
             stall_timeout_s=num("STALL_TIMEOUT_SECONDS", 20.0, float),
+            start_timeout_s=num("START_TIMEOUT_SECONDS", 10.0, float),
             public_base_url=base_url,
             twilio_auth_token=auth_token,
             twilio_account_sid=text("TWILIO_ACCOUNT_SID"),
@@ -168,6 +175,8 @@ class Settings:
             dashboard_token=text("DASHBOARD_TOKEN") or secrets.token_urlsafe(18),
             log_level=text("LOG_LEVEL", "info").lower(),
         )
+        if not 1 <= settings.port <= 65535:
+            problems.append("PORT must be between 1 and 65535")
         if problems:
             raise ConfigError("\n".join(problems))
         return settings

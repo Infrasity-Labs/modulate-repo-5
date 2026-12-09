@@ -84,6 +84,19 @@ class TestTimeline:
         ev = timeline(frame(0, 4000, "synthetic", 0.8), frame(4000, 8000, "non-synthetic", 0.99), frame(8000, 12000, "synthetic", 1.0)).evidence()
         assert ev.mean_synthetic_confidence == pytest.approx(0.9)
 
+    def test_mean_confidence_is_weighted_by_duration_not_frame_count(self):
+        ev = timeline(frame(0, 1000, "synthetic", 0.5), frame(1000, 4000, "synthetic", 1.0)).evidence()
+        assert ev.mean_synthetic_confidence == pytest.approx((0.5 * 1000 + 1.0 * 3000) / 4000)
+
+    def test_synthetic_frames_that_were_overwritten_do_not_count(self):
+        # a low-confidence synthetic window is later replaced by a confident non-synthetic one
+        ev = timeline(frame(0, 4000, "synthetic", 0.2), frame(0, 4000, "non-synthetic", 0.99), frame(4000, 8000, "synthetic", 0.95)).evidence()
+        assert ev.synthetic_ms == 4000 and ev.mean_synthetic_confidence == pytest.approx(0.95)
+
+    def test_partly_overwritten_frame_keeps_its_confidence_for_the_part_that_survives(self):
+        ev = timeline(frame(0, 4000, "synthetic", 0.8), frame(2000, 4000, "synthetic", 1.0)).evidence()
+        assert ev.mean_synthetic_confidence == pytest.approx((0.8 * 2000 + 1.0 * 2000) / 4000)
+
 
 class TestFrameParsing:
     def test_velma_payload(self):
@@ -123,7 +136,7 @@ class TestDecisions:
         assert d.action is Action.ALLOW and not d.final
 
     def test_review_needs_review_min_speech_and_share(self):
-        d = self.policy.evaluate(evidence(frame(0, 4000), frame(4000, 8000)))
+        d = self.policy.evaluate(evidence(frame(0, 4000, "synthetic", 0.7), frame(4000, 8000, "synthetic", 0.7)))
         assert d.action is Action.REVIEW and d.final
 
     def test_share_just_below_threshold_is_allowed(self):
@@ -132,17 +145,47 @@ class TestDecisions:
         assert d.action is Action.ALLOW
 
     def test_block_needs_share_speech_and_confidence(self):
-        long_synthetic = [frame(i * 4000, (i + 1) * 4000, "synthetic", 0.97) for i in range(4)]
-        d = self.policy.evaluate(evidence(*long_synthetic))
+        d = self.policy.evaluate(evidence(frame(0, 4000, "synthetic", 0.97), frame(4000, 8000, "synthetic", 0.97)))
         assert d.action is Action.BLOCK and d.final
 
     def test_high_share_with_low_confidence_is_review_not_block(self):
         frames = [frame(i * 4000, (i + 1) * 4000, "synthetic", 0.7) for i in range(4)]
         assert self.policy.evaluate(evidence(*frames)).action is Action.REVIEW
 
-    def test_high_share_with_short_speech_is_review_not_block(self):
-        frames = [frame(i * 4000, (i + 1) * 4000, "synthetic", 0.99) for i in range(3)]
-        assert self.policy.evaluate(evidence(*frames)).action is Action.REVIEW
+    def test_high_share_with_short_speech_is_still_pending(self):
+        d = self.policy.evaluate(evidence(frame(0, 4000, "synthetic", 0.99)))
+        assert d.action is Action.ALLOW and not d.final  # 4 s: enough to judge, not enough to act on a live call
+
+    def test_share_between_review_and_block_is_review(self):
+        frames = [frame(0, 4000, "synthetic", 0.99), frame(4000, 8000, "non-synthetic", 0.99), frame(8000, 12000, "synthetic", 0.99)]
+        d = self.policy.evaluate(evidence(*frames))  # 8 s synthetic of 12 s = 67 percent
+        assert d.action is Action.REVIEW
+
+    def test_block_is_reachable_with_the_default_thresholds(self):
+        # the whole point of the defaults: a confident, almost fully synthetic call is hung up on, not just redirected
+        for windows in (
+            [frame(i * 4000, (i + 1) * 4000, "synthetic", 0.99) for i in range(3)],
+            [frame(max(0, e - 4000), e, "synthetic", 0.99) for e in range(1000, 12000, 1000)],  # live 1 s hops
+        ):
+            timeline_ = Timeline()
+            first_final = None
+            for f in windows:
+                timeline_.add(f)
+                d = Policy().evaluate(timeline_.evidence())
+                if d.final:
+                    first_final = d
+                    break
+            assert first_final.action is Action.BLOCK and timeline_.evidence().speech_ms <= 8500
+
+    def test_human_then_synthetic_ends_in_review_because_the_share_never_reaches_block(self):
+        timeline_ = Timeline()
+        timeline_.add(frame(0, 8000, "non-synthetic", 0.99))
+        for i in range(2, 8):
+            timeline_.add(frame(i * 4000, (i + 1) * 4000, "synthetic", 0.99))
+            d = Policy().evaluate(timeline_.evidence())
+            if d.final:
+                break
+        assert d.action is Action.REVIEW and timeline_.evidence().speech_ms == 16_000
 
     def test_block_can_be_disabled_with_share_above_one(self):
         policy = Policy(Thresholds(block_share=1.01))
@@ -183,9 +226,19 @@ class TestThresholdValidation:
             {"review_share": 0},
             {"review_share": 0.8, "block_share": 0.7},
             {"min_speech_ms": 9000, "review_min_speech_ms": 8000},
-            {"review_min_speech_ms": 20000, "block_min_speech_ms": 16000},
+            {"block_min_speech_ms": 3000},
+            {"review_min_speech_ms": 8000, "block_min_speech_ms": 16000},  # block could never fire
+            {"block_min_confidence": 2},
+            {"block_min_confidence": -0.1},
+            {"review_share": float("nan")},
+            {"block_share": float("nan")},
+            {"review_share": float("inf")},
         ],
     )
     def test_inconsistent_thresholds_are_rejected(self, kwargs):
         with pytest.raises(ValueError):
             Thresholds(**kwargs).validate()
+
+
+def test_block_may_be_raised_above_review_when_block_is_turned_off():
+    Thresholds(block_share=1.01, review_min_speech_ms=8000, block_min_speech_ms=16000).validate()

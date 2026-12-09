@@ -28,6 +28,7 @@ log = logging.getLogger("call_router.session")
 _END = object()
 BYTES_PER_MS = 8  # mu-law, 8 kHz, mono: one byte per sample
 MAX_STORED_SEGMENTS = 600
+PERSIST_EVERY_S = 0.5  # frames arrive about once a second, but overlap on busy calls
 
 EventListener = Callable[[dict], None]
 
@@ -72,6 +73,7 @@ class CallSession:
         self._connected_at = 0.0
         self._last_frame_at = 0.0
         self._last_audio_at = 0.0
+        self._last_persist_at = 0.0
 
     # ---- lifecycle -------------------------------------------------------
 
@@ -194,10 +196,11 @@ class CallSession:
             speech_ms=evidence.speech_ms,
             action=decision.action.value,
         )
-        self._set_decision(decision, at_ms=frame.end_ms)
-        self._persist(evidence)
+        changed = self._set_decision(decision, at_ms=frame.end_ms)
+        if changed or decision.final or time.monotonic() - self._last_persist_at >= PERSIST_EVERY_S:
+            self._persist(evidence)
 
-    def _set_decision(self, decision: Decision, at_ms: int | None = None) -> None:
+    def _set_decision(self, decision: Decision, at_ms: int | None = None) -> bool:
         changed = (decision.action, decision.reason) != (self.decision.action, self.decision.reason)
         self.decision = decision
         if changed:
@@ -210,6 +213,7 @@ class CallSession:
                 }
             )
             self._emit("decision", action=decision.action.value, reason=decision.reason, detail=decision.detail)
+        return changed
 
     async def _fail(self, kind: FailureKind, detail: str) -> None:
         if self._finalized:
@@ -256,6 +260,7 @@ class CallSession:
     # ---- bookkeeping -----------------------------------------------------
 
     def _persist(self, evidence: Evidence) -> None:
+        self._last_persist_at = time.monotonic()
         segments = self.timeline.segments()[-MAX_STORED_SEGMENTS:]
         self._store.update(
             self.call_sid,

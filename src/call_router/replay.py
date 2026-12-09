@@ -326,7 +326,7 @@ async def _main(args: argparse.Namespace) -> int:
         speed = args.speed if args.speed is not None else 1.0
     else:
         scenario = _infer_scenario(path) if args.scenario == "auto" else args.scenario
-        mock = MockVelma(scenario=scenario, hop_ms=args.hop_ms)
+        mock = MockVelma(scenario=scenario, hop_ms=args.hop_ms, confidence=args.confidence)
         speed = args.speed if args.speed is not None else 20.0
         print(
             f"Mock Velma, scenario '{scenario}'. The mock returns scripted verdicts, it does not analyse the audio."
@@ -361,6 +361,7 @@ def main() -> None:
     parser.add_argument("--velma", choices=("mock", "live"), default="mock")
     parser.add_argument("--scenario", choices=("auto", *SCENARIOS), default="auto", help="mock only")
     parser.add_argument("--hop-ms", type=int, default=None, help="mock only: overlapping windows every N ms")
+    parser.add_argument("--confidence", type=float, default=0.96, help="mock only: confidence of every speech window")
     parser.add_argument("--speed", type=float, default=None, help="playback speed, 1 is real time (default 20 mock, 1 live)")
     parser.add_argument("--router", metavar="URL", help="drive a router that is already running (needs TWILIO_AUTH_TOKEN, DASHBOARD_TOKEN)")
     parser.add_argument("--calls", type=int, default=1, help="play this many copies at once")

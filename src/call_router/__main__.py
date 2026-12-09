@@ -40,7 +40,8 @@ def main() -> None:
     logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     print(f"Twilio voice webhook : {settings.public_base_url.rstrip('/')}/voice   (HTTP POST)")
     print(f"Media stream         : {settings.stream_url}")
-    print(f"Dashboard            : http://{settings.host}:{settings.port}/?token={settings.dashboard_token}")
+    # The token goes after "#", which browsers never send to the server, so it stays out of access logs.
+    print(f"Dashboard            : http://{settings.host}:{settings.port}/#token={settings.dashboard_token}")
     if settings.dry_run:
         print("Dry run: TWILIO_ACCOUNT_SID is not set, so review and block actions are logged, not sent.")
     app = create_app(settings)

@@ -1,6 +1,6 @@
 [project]
 name = "synthetic-voice-call-router"
-version = "0.1.0"
+version = "0.2.0"
 description = "Screen live Twilio phone calls for synthetic voices with Modulate Velma and route each call as allow, review or block"
 readme = "README.md"
 keywords = ["deepfake-detection", "twilio", "voice-fraud", "modulate", "velma", "media-streams"]
@@ -22,7 +22,7 @@ dependencies = [
 Homepage = "https://github.com/Infrasity-Labs/modulate-repo-5"
 Documentation = "https://docs.modulate.ai/get-started/deepfake"
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.24"]
 
 [project.scripts]

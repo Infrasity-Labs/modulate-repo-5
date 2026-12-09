@@ -216,9 +216,11 @@
 </div>
 
 <script>
-const params = new URLSearchParams(location.search);
-const token = params.get("token") || sessionStorage.getItem("dashToken") || "";
+// The token travels in the URL fragment (#token=...), which browsers never send to a server.
+const fragment = new URLSearchParams(location.hash.slice(1));
+const token = fragment.get("token") || sessionStorage.getItem("dashToken") || "";
 if (token) sessionStorage.setItem("dashToken", token);
+if (fragment.has("token")) history.replaceState(null, "", location.pathname + location.search);
 if (localStorage.getItem("hideExplain")) document.getElementById("explain").hidden = true;
 document.getElementById("closeExplain").onclick = () => { document.getElementById("explain").hidden = true; localStorage.setItem("hideExplain", "1"); };
 
@@ -434,7 +436,7 @@ function setStatus(ok, text) {
 async function refresh() {
   try {
     const res = await fetch("/api/calls", { headers: { "X-Dashboard-Token": token } });
-    if (res.status === 401) return setStatus(false, "Open with ?token=…");
+    if (res.status === 401) return setStatus(false, "Open with /#token=…");
     data = await res.json(); render(false);
     setStatus(true, "Live");
   } catch (err) { setStatus(false, "Disconnected"); }

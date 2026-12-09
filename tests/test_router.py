@@ -22,8 +22,8 @@ async def test_human_call_is_allowed_and_left_alone(rig):
     assert row["caller"] == "***0123"  # full number is never stored
 
 
-async def test_synthetic_call_is_redirected_to_review_while_still_live(rig):
-    async with rig("synthetic") as r:
+async def test_unsure_synthetic_call_is_redirected_to_review_while_still_live(rig):
+    async with rig("synthetic", mock_args={"confidence": 0.7}) as r:
         row = await r.play(30)
     assert row["decision"] == "review" and row["reason"] == "synthetic_share"
     assert row["action_status"] == "dry_run"
@@ -41,17 +41,18 @@ async def test_long_clean_stretch_then_cloned_voice_joins(rig):
     assert review and review[0]["at_ms"] == 24_000  # first moment share reaches 50 percent
 
 
-async def test_very_confident_long_synthetic_call_is_blocked(rig):
-    async with rig("synthetic", mock_args={"confidence": 0.98}, thresholds=_no_early_review()) as r:
+async def test_confident_synthetic_call_is_hung_up_on_with_the_default_thresholds(rig):
+    async with rig("synthetic", mock_args={"confidence": 0.98}) as r:
         row = await r.play(30)
-    assert row["decision"] == "block"
+    assert row["decision"] == "block" and row["reason"] == "synthetic_high"
+    assert row["speech_ms"] == 8000  # same bar as review, so block is reached before review can pre-empt it
     assert r.applied[0][1] == "block" and "<Hangup/>" in r.applied[0][2]
 
 
 async def test_overlapping_windows_reach_the_same_decision(rig):
     async with rig("synthetic", hop_ms=1000) as r:
         row = await r.play(20)
-    assert row["decision"] == "review"
+    assert row["decision"] == "block"
     assert row["speech_ms"] == 8500  # first moment 8 s of speech is covered; overlap is not double counted
 
 
@@ -153,6 +154,47 @@ async def test_media_stream_without_a_valid_token_is_closed(rig):
         assert r.harness.app.state.store.recent() == [] and r.mock.connections == 0
 
 
+async def test_binary_frame_on_the_media_socket_is_refused_cleanly(rig, caplog):
+    async with rig("human") as r:
+        async with websockets.connect(f"ws://127.0.0.1:{r.harness.port}/media") as ws:
+            await ws.send(b"\x00\x01\x02")
+            with pytest.raises(websockets.ConnectionClosed) as closed:
+                await asyncio.wait_for(ws.recv(), 3)
+    assert closed.value.rcvd.code == 1003  # not 1011: the handler must not crash
+    assert "KeyError" not in caplog.text and "Traceback" not in caplog.text
+
+
+async def test_media_socket_that_never_sends_start_is_closed(rig):
+    async with rig("human", start_timeout_s=0.4) as r:
+        async with websockets.connect(f"ws://127.0.0.1:{r.harness.port}/media") as ws:
+            with pytest.raises(websockets.ConnectionClosed) as closed:
+                await asyncio.wait_for(ws.recv(), 3)
+    assert closed.value.rcvd.code == 1008
+
+
+async def test_start_deadline_is_not_extended_by_traffic_that_is_not_start(rig):
+    async with rig("human", start_timeout_s=0.6) as r:
+        async with websockets.connect(f"ws://127.0.0.1:{r.harness.port}/media") as ws:
+            async def chatter():
+                while True:
+                    await ws.send(json.dumps({"event": "connected"}))
+                    await asyncio.sleep(0.1)
+
+            task = asyncio.create_task(chatter())
+            try:
+                with pytest.raises(websockets.ConnectionClosed) as closed:
+                    await asyncio.wait_for(ws.recv(), 3)
+            finally:
+                task.cancel()
+    assert closed.value.rcvd.code == 1008
+
+
+async def test_a_started_stream_is_not_subject_to_the_start_deadline(rig):
+    async with rig("human", start_timeout_s=0.3) as r:
+        row = await r.play(8, speed=4)  # takes about 2 s, far longer than the deadline
+    assert row["decision"] == "allow"
+
+
 async def test_dashboard_api_needs_the_token(rig):
     async with rig("human") as r:
         await r.play(8)
@@ -161,8 +203,10 @@ async def test_dashboard_api_needs_the_token(rig):
         async with httpx.AsyncClient() as c:
             assert (await c.get(f"{base}/api/calls")).status_code == 401
             assert (await c.get(f"{base}/api/calls", headers={"X-Dashboard-Token": "wrong"})).status_code == 401
-            ok = await c.get(f"{base}/api/calls", params={"token": token})
+            in_url = await c.get(f"{base}/api/calls", params={"token": token})  # the URL is not an accepted channel
+            ok = await c.get(f"{base}/api/calls", headers={"X-Dashboard-Token": token})
             page = await c.get(f"{base}/")
+    assert in_url.status_code == 401
     assert ok.status_code == 200 and len(ok.json()["calls"]) == 1
     assert page.status_code == 200 and "Call Router" in page.text
 
@@ -171,10 +215,3 @@ def _defaults():
     from call_router.policy import DEFAULT_FAILURE_ACTIONS
 
     return dict(DEFAULT_FAILURE_ACTIONS)
-
-
-def _no_early_review():
-    from call_router.policy import Thresholds
-
-    # block fires at 16 s of speech, review is not reachable before it
-    return Thresholds(review_min_speech_ms=16_000, block_min_speech_ms=16_000)

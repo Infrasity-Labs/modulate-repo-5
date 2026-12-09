@@ -6,7 +6,7 @@
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="Twilio Media Streams" src="https://img.shields.io/badge/Twilio-Media%20Streams-F22F46?logo=twilio&logoColor=white">
   <img alt="Modulate Velma" src="https://img.shields.io/badge/Modulate-Velma-E5483D">
-  <img alt="62 tests" src="https://img.shields.io/badge/tests-62%20passing-1C9A68">
+  <img alt="62 tests" src="https://img.shields.io/badge/tests-113%20passing-1C9A68">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-lightgrey">
 </p>
 
@@ -20,7 +20,7 @@ A caller dials your Twilio number. Twilio streams the caller's audio here. The r
   <img src="docs/dashboard.png" alt="Dashboard: call list on the left, the selected call judged second by second on the right" width="92%">
 </p>
 
-> **Demo only.** Scores are estimates, not proof. A synthetic voice is not evidence of wrongdoing: an AI assistant calling for a customer is synthetic and legitimate. That is why the default is "send to a person", not "hang up".
+> **Demo only.** Scores are estimates, not proof. A synthetic voice is not evidence of wrongdoing: an AI assistant calling for a customer is synthetic and legitimate. That is why only an almost fully synthetic, confident voice is hung up on. Anything less goes to a person.
 
 <p align="center">
   <a href="#try-it-in-two-minutes-no-keys">Try it</a> ·
@@ -39,7 +39,7 @@ A caller dials your Twilio number. Twilio streams the caller's audio here. The r
 | - | - |
 | Sounds like a real person | Leaves the call alone |
 | Mostly AI-generated (default: at least 50% of 8 s of speech) | Moves the call to a person, or a Twilio queue |
-| Almost entirely AI-generated, and Velma is very sure (default: 90% of 16 s, confidence 0.9) | Plays a message and hangs up (can be turned off) |
+| Almost entirely AI-generated, and Velma is very sure (default: 90% of 8 s, confidence 0.9) | Plays a message and hangs up (can be turned off with `BLOCK_SHARE=1.01`) |
 | Cannot be checked (Velma down, out of credits, busy...) | Does whatever you chose for that failure. Nothing is silently dropped |
 
 Under the hood: mu-law audio from Twilio goes to Velma unchanged, no transcoding. Frame verdicts are merged into one timeline per call, scored by how much of the speech was synthetic, and compared to thresholds you control.
@@ -51,7 +51,7 @@ Needs Python 3.11+ and [uv](https://docs.astral.sh/uv/) (plain `pip` works too).
 ```bash
 git clone https://github.com/Infrasity-Labs/modulate-repo-5.git
 cd modulate-repo-5
-uv sync            # or: python -m venv .venv && .venv/bin/pip install -e '.[dev]'
+uv sync            # also installs the dev group (pytest). Without uv: python -m venv .venv && .venv/bin/pip install -e . pytest pytest-asyncio
 
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav
 ```
@@ -63,14 +63,17 @@ Mock Velma, scenario 'synthetic'. The mock returns scripted verdicts, it does no
 Replaying synthetic-1-8k-mulaw.wav: 9.3s of 8 kHz mu-law, 1 call(s)
 
 [call] frame   0.0s-  4.0s  synthetic     conf 0.96  | synthetic share 100% of 4.0s speech  -> allow
-[call] frame   4.0s-  8.0s  synthetic     conf 0.96  | synthetic share 100% of 8.0s speech  -> review
-[call] DECISION REVIEW  (synthetic_share) 100% of 8.0s speech marked synthetic (review at 50%)
-[call] ACTION   review on the live call: dry_run
+[call] DECISION ALLOW  (below_threshold) 100% of 4.0s speech marked synthetic (review at 50%)
+[call] frame   4.0s-  8.0s  synthetic     conf 0.96  | synthetic share 100% of 8.0s speech  -> block
+[call] DECISION BLOCK  (synthetic_high) 100% of 8.0s speech marked synthetic, mean confidence 0.96
+[call] ACTION   block on the live call: dry_run
 
 Result
-  call 1: REVIEW  reason=synthetic_share    synthetic share 100% of 8.0s speech  action=dry_run
-          would send to Twilio: <Response><Say>Please hold while we connect you to a team member.</Say><Enqueue>voice-review</Enqueue></Response>
+  call 1: BLOCK   reason=synthetic_high     synthetic share 100% of 8.0s speech  action=dry_run
+          would send to Twilio: <Response><Stop><Stream name="voice-screening"/></Stop><Say>We are unable to complete this call. Goodbye.</Say><Hangup/></Response>
 ```
+
+The first 4 seconds are not enough to act on a live call, so the first frame shows `allow` while the router waits. At 8 seconds the call is both over the review bar and, because the voice is almost fully synthetic and Velma is sure, over the block bar. A less certain voice goes to a person instead: adding `--confidence 0.7` (or `--scenario handoff`, a clean voice that a cloned one joins) ends in review.
 
 <details>
 <summary><b>More things to try</b></summary>
@@ -80,6 +83,7 @@ uv run call-router-replay fixtures/real-1-8k-mulaw.wav                          
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --scenario outage   # Velma fails mid-call
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --scenario credits  # out of credits
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --calls 5 --speed 4 # 5 calls, 3 Velma slots
+uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --confidence 0.7    # Velma unsure: goes to review, not block
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --hop-ms 1000       # overlapping windows, like the live API
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --velma live        # real Velma, spends credits
 ```
@@ -92,7 +96,7 @@ Mock scenarios: `human`, `synthetic`, `handoff` (a clean voice, then a synthetic
 uv run python -m call_router.mock_velma --scenario synthetic &       # port 9100
 export VELMA_API_KEY=mock-key TWILIO_AUTH_TOKEN=demo PUBLIC_BASE_URL=http://127.0.0.1:8080 DASHBOARD_TOKEN=demo
 export VELMA_STREAM_URL=ws://127.0.0.1:9100/api/velma-2-synthetic-voice-detection-streaming
-uv run call-router &                                                  # http://127.0.0.1:8080/?token=demo
+uv run call-router &                                                  # dashboard: http://127.0.0.1:8080/#token=demo
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --router http://127.0.0.1:8080
 ```
 
@@ -106,13 +110,13 @@ uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --router http://127.
 ```text
 [call] frame   0.0s-  0.5s  non-synthetic conf 0.51  | synthetic share 0% of 0.5s speech  -> pending
 [call] frame   0.0s-  1.5s  synthetic     conf 0.97  | synthetic share 100% of 1.5s speech  -> pending
-[call] frame   0.0s-  2.5s  synthetic     conf 0.97  | synthetic share 100% of 2.5s speech  -> pending
-[call] frame   0.0s-  3.5s  synthetic     conf 0.97  | synthetic share 100% of 3.5s speech  -> pending
-[call] frame   0.5s-  4.5s  synthetic     conf 0.97  | synthetic share 100% of 4.5s speech  -> allow
    ...
-[call] frame   4.5s-  8.5s  synthetic     conf 0.97  | synthetic share 100% of 8.5s speech  -> review
-[call] DECISION REVIEW  (synthetic_share) 100% of 8.5s speech marked synthetic (review at 50%)
-[call] ACTION   review on the live call: dry_run
+[call] frame   0.5s-  4.5s  synthetic     conf 0.97  | synthetic share 100% of 4.5s speech  -> allow
+[call] DECISION ALLOW  (below_threshold) 100% of 4.5s speech marked synthetic (review at 50%)
+   ...
+[call] frame   4.5s-  8.5s  synthetic     conf 0.97  | synthetic share 100% of 8.5s speech  -> block
+[call] DECISION BLOCK  (synthetic_high) 100% of 8.5s speech marked synthetic, mean confidence 0.97
+[call] ACTION   block on the live call: dry_run
 ```
 
 Note the window pattern: the live API sends overlapping windows that grow from the start of the call and then slide, not back-to-back 4 second windows. See [Frame timing](#frame-timing).
@@ -128,7 +132,7 @@ cp .env.example .env     # fill in VELMA_API_KEY, TWILIO_AUTH_TOKEN, PUBLIC_BASE
 uv run call-router
 ```
 
-1. The router prints the URLs it serves, including the dashboard link with its token.
+1. The router prints the URLs it serves, including the dashboard link. The token sits after `#`, which browsers never send to a server, so it stays out of access logs.
 2. In the Twilio console, set your number's **A call comes in** webhook to `POST {PUBLIC_BASE_URL}/voice`.
 3. Call the number.
 
@@ -154,7 +158,7 @@ flowchart LR
 2. **Stream.** Twilio connects to `/media` and sends 20 ms mu-law chunks. Streams without the short-lived token from step 1 are refused.
 3. **Scoring.** Audio is forwarded to Velma unchanged (`audio_format=mulaw`, 8000 Hz, mono). Each `frame` message (`synthetic`, `non-synthetic` or `no-content`, plus confidence) updates the call's timeline.
 4. **Decision.** The engine compares the synthetic share of speech with your thresholds after every frame.
-5. **Action.** On review or block the router replaces the call's TwiML through Twilio's call update API, stops scoring and closes the Velma stream.
+5. **Action.** On review or block the router replaces the call's TwiML through Twilio's call update API, adds `<Stop><Stream>` so Twilio stops sending the caller's audio, stops scoring and closes the Velma stream.
 6. **Wrap-up.** When the call ends, the router sends Velma the end-of-audio frame, collects the last frames and writes the final decision.
 
 ## How a call becomes a decision
@@ -167,12 +171,14 @@ This follows [Modulate's fraud-screening guide](https://docs.modulate.ai/get-sta
 | Review at a synthetic share of at least | 50% | `REVIEW_SHARE` |
 | ...once speech heard is at least | 8 s | `REVIEW_MIN_SPEECH_SECONDS` |
 | Block at a synthetic share of at least | 90% | `BLOCK_SHARE` |
-| ...once speech heard is at least | 16 s | `BLOCK_MIN_SPEECH_SECONDS` |
-| ...and mean confidence of synthetic frames is at least | 0.9 | `BLOCK_MIN_CONFIDENCE` |
+| ...once speech heard is at least | 8 s | `BLOCK_MIN_SPEECH_SECONDS` |
+| ...and mean confidence of the synthetic speech is at least | 0.9 | `BLOCK_MIN_CONFIDENCE` |
 
 - A live call waits for 8 s of speech before review, so one bad window cannot redirect it.
 - After hang-up nothing can be redirected. A call with at least 4 s of speech and a share over the review bar is flagged `review` in the log with action `skipped`.
-- Block is stricter on every axis. Modulate recommends sending synthetic verdicts to a human who can read the transcript, so consider `BLOCK_SHARE=1.01` to turn block off.
+- **Review is final**, so block needs no more speech than review. A call that reaches the block share has already passed the review share, and it would be redirected at 8 s before a higher bar was ever reached. The router refuses to start if `BLOCK_MIN_SPEECH_SECONDS` is above `REVIEW_MIN_SPEECH_SECONDS` while block is on.
+- Block is stricter on share (90% against 50%) and on confidence. Modulate recommends sending synthetic verdicts to a human who can read the transcript, so consider `BLOCK_SHARE=1.01` to turn block off. Then every call at or above the review share goes to a person.
+- Confidence is the duration-weighted mean over the synthetic speech that is still in the timeline. A window that a later window replaced does not count.
 - The API defines no thresholds. These are starting points. Tune them on your own labelled calls.
 
 ### Frame timing
@@ -188,8 +194,8 @@ Every failure path has its own named policy: `allow`, `review` or `block`. Set i
 
 | Failure | Triggered by | Default |
 | - | - | - |
-| `velma_unavailable` | Connect fails or times out, close `1011` or `1013`, stream drops | review |
-| `velma_auth` | Close `4001`, `4003`, `4004`, or HTTP 401/403 | review |
+| `velma_unavailable` | Connect fails or times out, close `1011`, stream drops, any other failed handshake | review |
+| `velma_auth` | Close `4001`, `4003` or `4004` | review |
 | `velma_credits` | Close `4029` (out of credits) or `4031` (monthly limit) | review |
 | `bad_audio` | Close `1003` or `4002` | review |
 | `scoring_stall` | Audio flows but no frame returns for `STALL_TIMEOUT_SECONDS`, or the audio backlog fills | review |
@@ -212,15 +218,18 @@ Everything is an environment variable. [`.env.example`](.env.example) lists them
 | `TWILIO_ACCOUNT_SID` | empty | Empty means dry run |
 | `PROTECTED_NUMBER` | empty | Where a screened call is connected. Empty holds the caller on a silent pause |
 | `REVIEW_NUMBER` / `REVIEW_QUEUE` | empty / `voice-review` | Where review calls go: a number, or a Twilio queue |
-| `DASHBOARD_TOKEN` | random | Needed for `/api/calls`. A random one is printed at startup if unset |
+| `DASHBOARD_TOKEN` | random | Sent as the `X-Dashboard-Token` header to `/api/calls`. A random one is printed at startup if unset |
+| `START_TIMEOUT_SECONDS` | `10` | A media socket that never sends Twilio's `start` message is closed after this long |
+| `LOG_LEVEL` | `info` | Safe at `debug`: the Velma key is masked and caller audio bytes are dropped from connection logs |
 | `DB_PATH` | `calls.db` | SQLite call log |
 
 ## Security
 
-- **Velma key.** Lives in `.env` (gitignored) or the environment and never leaves the server. Velma's WebSocket URLs carry the key in the query string, so the router never logs URLs and scrubs `api_key=` values from every error.
+- **Velma key.** Lives in `.env` (gitignored) or the environment and never leaves the server. Velma's WebSocket URLs carry the key in the query string, so connection logs go through a logger that masks `api_key=` (checked at `LOG_LEVEL=debug` in the tests), and every error is scrubbed.
 - **Webhook.** `/voice` rejects any request whose `X-Twilio-Signature` does not match. The signature code reproduces the worked example in Twilio's docs (`tests/test_twilio_auth.py`).
 - **Media stream.** Twilio sends no form parameters on the WebSocket, so the signed `/voice` reply carries an HMAC token bound to the call SID with a 120 s lifetime. `/media` closes streams without a valid one.
-- **Dashboard.** The API needs a token. One is generated when `DASHBOARD_TOKEN` is unset, and an empty configured token denies everything.
+- **Dashboard.** The API needs the token in the `X-Dashboard-Token` header. A token in the URL is refused, because query strings end up in access logs and browser history. The dashboard page reads it from the URL fragment (`/#token=...`), which is never sent to the server, and removes it from the address bar. One is generated when `DASHBOARD_TOKEN` is unset, and an empty configured token denies everything.
+- **Idle sockets.** `/media` closes a socket that has not sent `start` within `START_TIMEOUT_SECONDS`, and a binary frame (Twilio only sends text) with code 1003.
 - **Privacy.** No audio is stored. The log keeps verdict segments, decisions and the last four digits of the caller's number.
 - Rotate any key that has been pasted into a chat, ticket or commit.
 
@@ -236,7 +245,10 @@ Everything is an environment variable. [`.env.example`](.env.example) lists them
 | `src/call_router/actions.py` | TwiML for review and block, Twilio call update |
 | `src/call_router/store.py` | SQLite call log |
 | `src/call_router/dashboard.html` | The dashboard, one file, no build step |
+| `src/call_router/config.py` | Every setting, read from the environment and validated |
+| `src/call_router/__main__.py` | `call-router` entry point and `.env` loader |
 | `src/call_router/mock_velma.py`, `replay.py` | Mock Velma and the Twilio replay |
+| `docs/images/src/banner.html` | Source of the banner image |
 
 ## Tests
 
@@ -244,7 +256,7 @@ Everything is an environment variable. [`.env.example`](.env.example) lists them
 uv run pytest -q
 ```
 
-62 tests in about 8 seconds, no network. They cover the timeline and thresholds, config parsing, Twilio signing, and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic, mid-call handoff, block, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token and dashboard auth.
+113 tests in about 12 seconds, no network. They cover the timeline (including confidence of replaced windows), thresholds and their validation, config parsing, Twilio signing, TwiML and its XML escaping, `scrub` and the debug-log key check, the call log, the `.env` loader, and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic with default thresholds (block), unsure synthetic (review), mid-call handoff, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token, dashboard auth, binary frames and idle sockets on `/media`.
 
 ## Verification status
 
@@ -252,11 +264,11 @@ uv run pytest -q
 | - | - |
 | Decision rules, timeline math, failure policies, config, Twilio signature algorithm | Unit tests |
 | Webhook, media stream, Velma client, actions, call log, dashboard, failure paths | End-to-end tests and replays against a **mock** Velma that follows the documented protocol, close codes and the observed window pattern |
-| **Live Velma streaming** with `audio_format=mulaw`, 8000 Hz, mono, Twilio-sized 20 ms chunks | `call-router-replay <clip> --velma live` on three fixtures, 2026-12-01. The synthetic Piper clip: every speech window `synthetic` at 0.97, sent to review at 8.5 s. Both LibriVox clips: every speech window `non-synthetic` at 0.89 to 0.94, allowed. Velma also returns `no-content` frames for silence, so a quiet caller does not trip `scoring_stall` |
+| **Live Velma streaming** with `audio_format=mulaw`, 8000 Hz, mono, Twilio-sized 20 ms chunks | `call-router-replay <clip> --velma live` on three fixtures, 2026-12-01 and again on 2026-12-09 with the current defaults. The synthetic Piper clip: every speech window `synthetic` at 0.97, **blocked at 8.5 s** (it went to review at 8.5 s before the block thresholds were fixed). Both LibriVox clips: every speech window `non-synthetic` at 0.89 to 0.94, allowed. Velma also returns `no-content` frames for silence, so a quiet caller does not trip `scoring_stall` |
 
 | Not yet verified | Why |
 | - | - |
-| A live Twilio call | The TwiML and call-update request follow Twilio's docs. No Twilio account was used |
+| A live Twilio call | The TwiML and call-update request follow Twilio's docs. No Twilio account was used. That includes `<Stop><Stream name=...>`: [Twilio documents](https://www.twilio.com/docs/voice/twiml/stream#stop-a-stream) stopping a named stream this way, but it was not seen working on a call |
 | Accuracy on real phone calls | Three studio clips in a phone codec prove the pipeline, not detection quality. Test on your own labelled calls before trusting thresholds |
 | Velma failure modes on the live API | Close codes follow the docs and are exercised against the mock only. Only the success path and a bad key (`4001`) were run live |
 

@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import AsyncIterator
 from urllib.parse import urlencode
 
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from .policy import FailureKind, Frame
 
@@ -40,14 +41,8 @@ _CLOSE_KINDS: dict[int, FailureKind] = {
     4031: FailureKind.VELMA_CREDITS,
     4030: FailureKind.VELMA_CAPACITY,
     1011: FailureKind.VELMA_UNAVAILABLE,
-    1013: FailureKind.VELMA_UNAVAILABLE,
 }
 
-_STATUS_KINDS: dict[int, FailureKind] = {
-    401: FailureKind.VELMA_AUTH,
-    403: FailureKind.VELMA_AUTH,
-    429: FailureKind.VELMA_CAPACITY,
-}
 
 
 class VelmaError(Exception):
@@ -71,6 +66,26 @@ def scrub(text: str, api_key: str) -> str:
     return re.sub(r"api_key=[^&\s\"']*", "api_key=***", text)
 
 
+class _ScrubFilter(logging.Filter):
+    """The websockets library logs the request line, query string included, at DEBUG.
+
+    Connection logs go through this logger instead of ``websockets.client``, and every
+    record has ``api_key=...`` masked before any handler sees it.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if message.startswith(("> BINARY", "< BINARY")):
+            return False  # the library logs the first bytes of every frame. Never log caller audio.
+        record.msg = re.sub(r"api_key=[^&\s\"']*", "api_key=***", message)
+        record.args = ()
+        return True
+
+
+_WS_LOGGER = logging.getLogger("call_router.velma.websocket")
+_WS_LOGGER.addFilter(_ScrubFilter())
+
+
 def build_url(base: str, api_key: str) -> str:
     sep = "&" if "?" in base else "?"
     return f"{base}{sep}{urlencode({'api_key': api_key, **AUDIO_PARAMS})}"
@@ -91,14 +106,11 @@ class VelmaStream:
             self._ws = await connect(
                 self._url,
                 open_timeout=self._connect_timeout_s,
+                logger=_WS_LOGGER,
                 max_size=1 << 20,
                 ping_interval=20,
                 ping_timeout=20,
             )
-        except InvalidStatus as exc:
-            status = exc.response.status_code
-            kind = _STATUS_KINDS.get(status, FailureKind.VELMA_UNAVAILABLE)
-            raise VelmaError(kind, f"Velma refused the connection with HTTP {status}") from None
         except (OSError, TimeoutError, InvalidHandshake, asyncio.TimeoutError) as exc:
             raise VelmaError(
                 FailureKind.VELMA_UNAVAILABLE,

@@ -19,6 +19,10 @@ from .policy import Action
 
 log = logging.getLogger("call_router.actions")
 
+# Twilio keeps a <Start><Stream> running until the call ends or a <Stop><Stream> names it.
+STREAM_NAME = "voice-screening"
+_STOP_STREAM = f'<Stop><Stream name="{STREAM_NAME}"/></Stop>'
+
 
 @dataclass(frozen=True)
 class ActionResult:
@@ -28,19 +32,19 @@ class ActionResult:
 
 def twiml_for(action: Action, settings: Settings) -> str:
     if action is Action.BLOCK:
-        return f"<Response><Say>{escape(settings.block_message)}</Say><Hangup/></Response>"
+        return f"<Response>{_STOP_STREAM}<Say>{escape(settings.block_message)}</Say><Hangup/></Response>"
     if action is Action.REVIEW:
         say = f"<Say>{escape(settings.review_message)}</Say>"
         if settings.review_number:
-            return f"<Response>{say}<Dial>{escape(settings.review_number)}</Dial></Response>"
-        return f"<Response>{say}<Enqueue>{escape(settings.review_queue)}</Enqueue></Response>"
+            return f"<Response>{_STOP_STREAM}{say}<Dial>{escape(settings.review_number)}</Dial></Response>"
+        return f"<Response>{_STOP_STREAM}{say}<Enqueue>{escape(settings.review_queue)}</Enqueue></Response>"
     raise ValueError(f"no TwiML for {action}")
 
 
 def voice_twiml(settings: Settings, token: str, caller: str = "") -> str:
     """TwiML for the incoming call: start the media stream, then handle the caller."""
     stream = (
-        f"<Start><Stream url={quoteattr(settings.stream_url)} track=\"inbound_track\">"
+        f"<Start><Stream name={quoteattr(STREAM_NAME)} url={quoteattr(settings.stream_url)} track=\"inbound_track\">"
         f"<Parameter name=\"token\" value={quoteattr(token)}/>"
         f"<Parameter name=\"caller\" value={quoteattr(caller)}/></Stream></Start>"
     )

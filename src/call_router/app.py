@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
@@ -57,7 +58,8 @@ def create_app(
     app.state.listeners = listeners
 
     def require_dashboard_token(request: Request) -> None:
-        supplied = request.headers.get("x-dashboard-token") or request.query_params.get("token", "")
+        # Header only. A token in the URL would be written to access logs and browser history.
+        supplied = request.headers.get("x-dashboard-token", "")
         if not settings.dashboard_token or not hmac.compare_digest(supplied, settings.dashboard_token):
             raise HTTPException(status_code=401, detail="dashboard token required")
 
@@ -88,9 +90,25 @@ def create_app(
     async def media(ws: WebSocket) -> None:
         await ws.accept()
         session: CallSession | None = None
+        loop = asyncio.get_running_loop()
+        start_deadline = loop.time() + settings.start_timeout_s
         try:
             while True:
-                raw = await ws.receive_text()
+                # Until Twilio's start message arrives the socket has a hard deadline,
+                # so idle connections cannot be held open.
+                wait = None if session is not None else max(0.0, start_deadline - loop.time())
+                try:
+                    frame = await asyncio.wait_for(ws.receive(), wait)
+                except asyncio.TimeoutError:
+                    log.warning("closed a media stream that never sent start")
+                    await ws.close(code=1008)
+                    return
+                if frame["type"] == "websocket.disconnect":
+                    return
+                raw = frame.get("text")
+                if raw is None:  # Twilio sends JSON text frames only
+                    await ws.close(code=1003)
+                    return
                 if len(raw) > settings.max_message_bytes:
                     await ws.close(code=1009)
                     return
