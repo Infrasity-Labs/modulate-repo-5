@@ -227,6 +227,7 @@ class TestThresholdValidation:
             {"review_share": 0.8, "block_share": 0.7},
             {"min_speech_ms": 9000, "review_min_speech_ms": 8000},
             {"block_min_speech_ms": 3000},
+            {"min_speech_ms": 0},
             {"review_min_speech_ms": 8000, "block_min_speech_ms": 16000},  # block could never fire
             {"block_min_confidence": 2},
             {"block_min_confidence": -0.1},

@@ -6,3 +6,5 @@ __pycache__/
 *.db
 dist/
 *.egg-info/
+*.db-wal
+*.db-shm

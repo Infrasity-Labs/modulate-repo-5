@@ -125,7 +125,13 @@ class CallSession:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # a bug must not leave a call unscored and unlogged
-            log.exception("unexpected scoring error on %s", self.call_sid)
+            # No traceback: it can carry a URL with the Velma key in it.
+            log.error(
+                "unexpected scoring error on %s: %s: %s",
+                self.call_sid,
+                type(exc).__name__,
+                scrub(str(exc), self._settings.velma_api_key),
+            )
             await self._fail(FailureKind.VELMA_UNAVAILABLE, f"internal error: {type(exc).__name__}")
         finally:
             if slot is not None:

@@ -195,6 +195,24 @@ async def test_a_started_stream_is_not_subject_to_the_start_deadline(rig):
     assert row["decision"] == "allow"
 
 
+async def test_an_unexpected_scoring_error_is_logged_without_traceback_or_key(rig, monkeypatch, caplog):
+    from call_router import session
+
+    key = "sk-must-not-appear-0123456789"
+
+    async def boom(self):
+        raise RuntimeError(f"cannot reach wss://x/y?api_key={key}")
+
+    monkeypatch.setattr(session.VelmaStream, "__aenter__", boom)
+    caplog.set_level("DEBUG")
+    async with rig("human", api_key=key) as r:
+        row = await r.play(8)
+    assert row["decision"] == "review" and row["unscreened"]  # the failure policy still applies
+    ours = [x for x in caplog.records if x.name == "call_router.session" and "unexpected" in x.getMessage()]
+    assert ours and all(x.exc_info is None for x in ours)
+    assert key not in caplog.text
+
+
 async def test_dashboard_api_needs_the_token(rig):
     async with rig("human") as r:
         await r.play(8)

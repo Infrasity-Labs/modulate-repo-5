@@ -60,3 +60,42 @@ def test_block_can_be_turned_off_and_then_may_ask_for_more_speech():
 
 def test_start_timeout_is_configurable():
     assert Settings.from_env({**GOOD, "START_TIMEOUT_SECONDS": "3"}).start_timeout_s == 3.0
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"VELMA_STREAM_URL": "http://platform.modulate.ai/x"},  # websockets would raise with the key in the message
+        {"VELMA_STREAM_URL": "not a url"},
+        {"VELMA_STREAM_URL": "wss://"},
+        {"STALL_TIMEOUT_SECONDS": "0"},
+        {"FINISH_TIMEOUT_SECONDS": "0"},
+        {"START_TIMEOUT_SECONDS": "0"},
+        {"MIN_SPEECH_SECONDS": "0"},
+        {"VELMA_CONNECT_TIMEOUT_SECONDS": "0"},
+        {"LOG_LEVEL": "bogus"},
+        {"REVIEW_NUMBER": "4155550123"},  # no +
+        {"REVIEW_NUMBER": "+0155550123"},  # country code cannot start with 0
+        {"REVIEW_NUMBER": "+1 415 555 0123"},  # no spaces
+        {"REVIEW_NUMBER": "tel:+14155550123"},
+        {"PROTECTED_NUMBER": "sales"},
+        {"PROTECTED_NUMBER": "+1415555012345678"},  # longer than 15 digits
+    ],
+)
+def test_more_bad_values_are_rejected_in_the_readable_list(extra):
+    with pytest.raises(ConfigError) as err:
+        Settings.from_env({**GOOD, **extra})
+    assert "Traceback" not in str(err.value) and list(extra)[0] in str(err.value)
+
+
+def test_valid_numbers_urls_and_levels_are_accepted():
+    s = Settings.from_env(
+        {**GOOD, "REVIEW_NUMBER": "+14155550123", "PROTECTED_NUMBER": "+919876543210", "LOG_LEVEL": "DEBUG",
+         "VELMA_STREAM_URL": "ws://127.0.0.1:9100/x", "STALL_TIMEOUT_SECONDS": "0.5"}
+    )
+    assert (s.review_number, s.protected_number, s.log_level) == ("+14155550123", "+919876543210", "debug")
+    assert s.velma_url == "ws://127.0.0.1:9100/x" and s.stall_timeout_s == 0.5
+
+
+def test_capacity_wait_may_still_be_zero():
+    assert Settings.from_env({**GOOD, "CAPACITY_WAIT_SECONDS": "0"}).capacity_wait_s == 0

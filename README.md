@@ -6,7 +6,7 @@
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="Twilio Media Streams" src="https://img.shields.io/badge/Twilio-Media%20Streams-F22F46?logo=twilio&logoColor=white">
   <img alt="Modulate Velma" src="https://img.shields.io/badge/Modulate-Velma-E5483D">
-  <img alt="62 tests" src="https://img.shields.io/badge/tests-113%20passing-1C9A68">
+  <img alt="143 tests" src="https://img.shields.io/badge/tests-143%20passing-1C9A68">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-lightgrey">
 </p>
 
@@ -146,13 +146,26 @@ Docker: `docker build -t call-router . && docker run --env-file .env -p 8080:808
 flowchart LR
     A["Caller"] -->|"phone call"| B["Twilio number"]
     B -->|"POST /voice<br/>signed"| C["Router"]
-    C -->|"TwiML: start stream<br/>+ signed token"| B
+    C -->|"TwiML: start named stream<br/>+ signed token"| B
     B -->|"WebSocket /media<br/>mu-law 8 kHz, caller only"| C
     C -->|"same bytes, audio_format=mulaw"| D["Velma deepfake<br/>detection streaming"]
-    D -->|"frame verdicts"| C
-    C -->|"review or block:<br/>update call with new TwiML"| B
-    C --> E[("Call log<br/>SQLite")] --> F["Dashboard"]
+    D -->|"frame verdicts"| E["Timeline<br/>one verdict per ms"]
+    E --> G{"Decision engine<br/>share, speech, confidence"}
+    G -->|"below the bars"| H["allow: leave the call alone"]
+    G -->|"share over 50%<br/>after 8 s"| I["review"]
+    G -->|"over 90%, confidence 0.9<br/>after 8 s"| J["block"]
+    D -.->|"error, close code, stall,<br/>backlog, no speech"| K{"Failure policy<br/>one per failure"}
+    K -->|"allow"| H
+    K -->|"review"| I
+    K -->|"block"| J
+    I --> L["Twilio call update:<br/>Stop the stream, then<br/>queue or dial a person"]
+    J --> M["Twilio call update:<br/>Stop the stream, say goodbye,<br/>hang up"]
+    L --> B
+    M --> B
+    C --> N[("Call log<br/>SQLite")] --> O["Dashboard"]
 ```
+
+A decision of review or block is final. The `<Stop><Stream>` step is what makes "stops scoring" true on the wire: Twilio keeps a stream running until the call ends or a verb names it, so without it the caller's audio would keep arriving after the redirect.
 
 1. **Webhook.** Twilio posts the incoming call to `/voice`. The router verifies `X-Twilio-Signature` and replies with TwiML that starts a `<Stream>` of the **inbound track only**, so Velma hears the caller and not your agent. Deepfake detection is described for single-speaker audio.
 2. **Stream.** Twilio connects to `/media` and sends 20 ms mu-law chunks. Streams without the short-lived token from step 1 are refused.
@@ -220,8 +233,10 @@ Everything is an environment variable. [`.env.example`](.env.example) lists them
 | `REVIEW_NUMBER` / `REVIEW_QUEUE` | empty / `voice-review` | Where review calls go: a number, or a Twilio queue |
 | `DASHBOARD_TOKEN` | random | Sent as the `X-Dashboard-Token` header to `/api/calls`. A random one is printed at startup if unset |
 | `START_TIMEOUT_SECONDS` | `10` | A media socket that never sends Twilio's `start` message is closed after this long |
-| `LOG_LEVEL` | `info` | Safe at `debug`: the Velma key is masked and caller audio bytes are dropped from connection logs |
+| `LOG_LEVEL` | `info` | One of `debug`, `info`, `warning`, `error`, `critical`. Safe at `debug`: the Velma key is masked, and the `< TEXT` and `< BINARY` frame lines that carry Twilio audio fragments and the stream token are dropped |
 | `DB_PATH` | `calls.db` | SQLite call log |
+
+Bad values stop startup with one readable list: a `VELMA_STREAM_URL` that is not `ws://` or `wss://`, `REVIEW_NUMBER` or `PROTECTED_NUMBER` that is not E.164 (`+14155550123`), zero for `STALL_TIMEOUT_SECONDS`, `FINISH_TIMEOUT_SECONDS`, `START_TIMEOUT_SECONDS`, `VELMA_CONNECT_TIMEOUT_SECONDS` or `MIN_SPEECH_SECONDS`, non-finite numbers, an unknown `LOG_LEVEL`. `.env` supports `export KEY=value` lines and `# comments` after a value.
 
 ## Security
 
@@ -256,7 +271,7 @@ Everything is an environment variable. [`.env.example`](.env.example) lists them
 uv run pytest -q
 ```
 
-113 tests in about 12 seconds, no network. They cover the timeline (including confidence of replaced windows), thresholds and their validation, config parsing, Twilio signing, TwiML and its XML escaping, `scrub` and the debug-log key check, the call log, the `.env` loader, and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic with default thresholds (block), unsure synthetic (review), mid-call handoff, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token, dashboard auth, binary frames and idle sockets on `/media`.
+143 tests in about 14 seconds, no network. They cover the timeline (including confidence of replaced windows), thresholds and their validation, config parsing (URLs, E.164 numbers, zero timeouts, log level), the uvicorn frame-line filter against a real debug-level server, Twilio signing, TwiML and its XML escaping, `scrub` and the debug-log key check, the call log, the `.env` loader (inline comments, `export`), and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic with default thresholds (block), unsure synthetic (review), mid-call handoff, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token, dashboard auth, binary frames and idle sockets on `/media`.
 
 ## Verification status
 

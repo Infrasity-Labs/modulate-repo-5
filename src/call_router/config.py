@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import math
+import re
 import secrets
 from dataclasses import dataclass, field
 from typing import Mapping
+from urllib.parse import urlsplit
 
 from .policy import DEFAULT_FAILURE_ACTIONS, Action, FailureKind, Policy, Thresholds
 
 VELMA_STREAM_URL = "wss://platform.modulate.ai/api/velma-2-synthetic-voice-detection-streaming"
+
+
+LOG_LEVELS = ("debug", "info", "warning", "error", "critical")
+_E164 = re.compile(r"^\+[1-9]\d{1,14}$")
 
 
 class ConfigError(ValueError):
@@ -87,7 +93,7 @@ class Settings:
         def text(name: str, default: str = "") -> str:
             return env.get(name, default).strip()
 
-        def num(name: str, default, cast):
+        def num(name: str, default, cast, *, positive: bool = False):
             raw = text(name)
             if not raw:
                 return default
@@ -101,11 +107,13 @@ class Settings:
                 return default
             if value < 0:
                 problems.append(f"{name} must not be negative")
+            elif positive and value == 0:
+                problems.append(f"{name} must be greater than 0")
             return value
 
         defaults = Thresholds()
         thresholds = Thresholds(
-            min_speech_ms=int(num("MIN_SPEECH_SECONDS", defaults.min_speech_ms / 1000, float) * 1000),
+            min_speech_ms=int(num("MIN_SPEECH_SECONDS", defaults.min_speech_ms / 1000, float, positive=True) * 1000),
             review_share=num("REVIEW_SHARE", defaults.review_share, float),
             review_min_speech_ms=int(
                 num("REVIEW_MIN_SPEECH_SECONDS", defaults.review_min_speech_ms / 1000, float) * 1000
@@ -147,23 +155,37 @@ class Settings:
         if not base_url.startswith(("https://", "http://")):
             problems.append("PUBLIC_BASE_URL must start with https:// (or http:// for local tests)")
 
+        velma_url = text("VELMA_STREAM_URL", VELMA_STREAM_URL)
+        parts = urlsplit(velma_url)
+        if parts.scheme not in ("ws", "wss") or not parts.netloc:
+            problems.append("VELMA_STREAM_URL must be a ws:// or wss:// URL")
+        review_number = text("REVIEW_NUMBER")
+        protected_number = text("PROTECTED_NUMBER")
+        for name, number in (("REVIEW_NUMBER", review_number), ("PROTECTED_NUMBER", protected_number)):
+            if number and not _E164.match(number):
+                problems.append(f"{name}={number!r} must be an E.164 number such as +14155550123")
+        log_level = text("LOG_LEVEL", "info").lower()
+        if log_level not in LOG_LEVELS:
+            problems.append(f"LOG_LEVEL must be one of {', '.join(LOG_LEVELS)}")
+            log_level = "info"
+
         settings = cls(
             velma_api_key=api_key,
-            velma_url=text("VELMA_STREAM_URL", VELMA_STREAM_URL),
+            velma_url=velma_url,
             velma_max_streams=max(1, num("VELMA_MAX_STREAMS", 3, int)),
-            velma_connect_timeout_s=num("VELMA_CONNECT_TIMEOUT_SECONDS", 10.0, float),
+            velma_connect_timeout_s=num("VELMA_CONNECT_TIMEOUT_SECONDS", 10.0, float, positive=True),
             capacity_wait_s=num("CAPACITY_WAIT_SECONDS", 1.0, float),
-            finish_timeout_s=num("FINISH_TIMEOUT_SECONDS", 10.0, float),
-            stall_timeout_s=num("STALL_TIMEOUT_SECONDS", 20.0, float),
-            start_timeout_s=num("START_TIMEOUT_SECONDS", 10.0, float),
+            finish_timeout_s=num("FINISH_TIMEOUT_SECONDS", 10.0, float, positive=True),
+            stall_timeout_s=num("STALL_TIMEOUT_SECONDS", 20.0, float, positive=True),
+            start_timeout_s=num("START_TIMEOUT_SECONDS", 10.0, float, positive=True),
             public_base_url=base_url,
             twilio_auth_token=auth_token,
             twilio_account_sid=text("TWILIO_ACCOUNT_SID"),
             twilio_api_base=text("TWILIO_API_BASE", "https://api.twilio.com").rstrip("/"),
             greeting=text("GREETING", cls.greeting),
-            protected_number=text("PROTECTED_NUMBER"),
+            protected_number=protected_number,
             hold_seconds=max(1, num("HOLD_SECONDS", 600, int)),
-            review_number=text("REVIEW_NUMBER"),
+            review_number=review_number,
             review_queue=text("REVIEW_QUEUE", "voice-review"),
             review_message=text("REVIEW_MESSAGE", cls.review_message),
             block_message=text("BLOCK_MESSAGE", cls.block_message),
@@ -173,7 +195,7 @@ class Settings:
             port=num("PORT", 8080, int),
             db_path=text("DB_PATH", "calls.db"),
             dashboard_token=text("DASHBOARD_TOKEN") or secrets.token_urlsafe(18),
-            log_level=text("LOG_LEVEL", "info").lower(),
+            log_level=log_level,
         )
         if not 1 <= settings.port <= 65535:
             problems.append("PORT must be between 1 and 65535")

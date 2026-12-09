@@ -215,6 +215,8 @@ class Thresholds:
         for name in ("review_share", "block_share", "block_min_confidence"):
             if not math.isfinite(getattr(self, name)):
                 raise ValueError(f"{name} must be a finite number")
+        if self.min_speech_ms <= 0:
+            raise ValueError("min_speech_ms must be greater than 0")
         if not 0 < self.review_share <= 1:
             raise ValueError("review_share must be in (0, 1]")
         if not 0 <= self.block_min_confidence <= 1:

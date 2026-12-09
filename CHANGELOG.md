@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- Config rejects a `VELMA_STREAM_URL` that is not `ws://` or `wss://`, `REVIEW_NUMBER` and `PROTECTED_NUMBER` that are not E.164, zero for `STALL_TIMEOUT_SECONDS`, `FINISH_TIMEOUT_SECONDS`, `START_TIMEOUT_SECONDS`, `VELMA_CONNECT_TIMEOUT_SECONDS` and `MIN_SPEECH_SECONDS`, and an unknown `LOG_LEVEL` (a readable error, not a traceback).
+- An unexpected scoring error is logged with `log.error` and a scrubbed message, never `log.exception`, so a bad URL cannot print the Velma key in a traceback.
+- At `LOG_LEVEL=debug`, the `< TEXT` and `< BINARY` frame lines uvicorn logs (audio fragments and the stream token) are dropped. `call-router` builds its server through `build_server`, which installs the filter.
+- `.env` loading handles inline comments and `export KEY=value`.
+- `.gitignore` covers `*.db-wal` and `*.db-shm`. README: badge text and test count, architecture diagram with the decision engine, failure policies and the `<Stop><Stream>` step. 143 tests.
+
 ## 0.2.0
 
 **Behaviour change.** Block can now fire with the default settings. `BLOCK_MIN_SPEECH_SECONDS` defaults to 8, the same as review. Before, review fired at 8 s and was final, so block (16 s) was unreachable: an almost fully synthetic, confident call was only ever redirected. Now it is hung up on at 8 s, and a less certain one still goes to review. If your `.env` sets `BLOCK_MIN_SPEECH_SECONDS` above `REVIEW_MIN_SPEECH_SECONDS` while block is on, the router now refuses to start and says why. Set `BLOCK_SHARE=1.01` to turn block off.
