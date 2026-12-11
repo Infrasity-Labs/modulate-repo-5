@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `render.yaml` and a "Deploy to Render" button in the README.
+- `PUBLIC_BASE_URL` falls back to `RENDER_EXTERNAL_URL` when it is not set.
+
 ## 0.2.1
 
 - Config rejects a `VELMA_STREAM_URL` that is not `ws://` or `wss://`, `REVIEW_NUMBER` and `PROTECTED_NUMBER` that are not E.164, zero for `STALL_TIMEOUT_SECONDS`, `FINISH_TIMEOUT_SECONDS`, `START_TIMEOUT_SECONDS`, `VELMA_CONNECT_TIMEOUT_SECONDS` and `MIN_SPEECH_SECONDS`, and an unknown `LOG_LEVEL` (a readable error, not a traceback).

@@ -151,7 +151,8 @@ class Settings:
         auth_token = text("TWILIO_AUTH_TOKEN")
         if not auth_token:
             problems.append("TWILIO_AUTH_TOKEN is not set (it signs and verifies every Twilio request)")
-        base_url = text("PUBLIC_BASE_URL")
+        # Render sets RENDER_EXTERNAL_URL to the service's public address, so a one-click deploy needs no second step.
+        base_url = text("PUBLIC_BASE_URL") or text("RENDER_EXTERNAL_URL")
         if not base_url.startswith(("https://", "http://")):
             problems.append("PUBLIC_BASE_URL must start with https:// (or http:// for local tests)")
 

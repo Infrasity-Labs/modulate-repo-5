@@ -140,6 +140,19 @@ With `TWILIO_ACCOUNT_SID` empty the router runs in **dry run** (the dashboard sh
 
 Docker: `docker build -t call-router . && docker run --env-file .env -p 8080:8080 -v calls:/data call-router`
 
+### Deploy to Render
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Infrasity-Labs/modulate-repo-5)
+
+1. Click the button and sign in to Render. It builds the [`Dockerfile`](Dockerfile) and reads [`render.yaml`](render.yaml).
+2. Paste your Velma API key and your Twilio Auth Token when Render asks.
+3. Click **Apply**. When the deploy finishes, open the dashboard: `https://<your-service>.onrender.com/#token=<DASHBOARD_TOKEN>`. Render generates the token. Read it under **Environment** in the Render dashboard.
+4. In the Twilio console, set your number's **A call comes in** webhook to `POST https://<your-service>.onrender.com/voice`.
+
+The router takes its public address from the `RENDER_EXTERNAL_URL` variable that Render sets. Set `PUBLIC_BASE_URL` yourself to use a custom domain. `TWILIO_ACCOUNT_SID` is not in `render.yaml`, so the router starts in **dry run**: decisions are made and logged, and nothing is sent to the call. Add `TWILIO_ACCOUNT_SID` under Environment to go live.
+
+The blueprint uses the `starter` plan with a 1 GB disk for the call log (`/data`), because Twilio waits only a few seconds for the webhook and the free plan sleeps when idle. That is a paid plan. Render's free web services also have no disk. Each Velma stream and every second of audio spends your credits.
+
 ## How it works
 
 ```mermaid

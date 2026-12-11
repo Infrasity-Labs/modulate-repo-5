@@ -1,0 +1,29 @@
+# Render Blueprint: the "Deploy to Render" button in the README reads this file.
+# Render asks for VELMA_API_KEY and TWILIO_AUTH_TOKEN when you deploy. Neither is stored in the repo.
+services:
+  - type: web
+    name: synthetic-voice-call-router
+    runtime: docker
+    # A Twilio call needs an answer within seconds, so use a plan that does not sleep.
+    # The free plan sleeps when idle and has no disk.
+    plan: starter
+    healthCheckPath: /healthz
+    disk:
+      name: calls
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: VELMA_API_KEY
+        sync: false
+      # Verifies Twilio's webhook signatures. Use the Auth Token from the Twilio console.
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      # The dashboard token. Read it in the Render dashboard under Environment.
+      - key: DASHBOARD_TOKEN
+        generateValue: true
+      # The router's public address comes from RENDER_EXTERNAL_URL unless PUBLIC_BASE_URL is set
+      # (set it for a custom domain). TWILIO_ACCOUNT_SID is left out on purpose: without it the
+      # router runs in dry run and logs review and block actions instead of sending them to Twilio.
+      # Add it under Environment when you are ready to act on live calls.
+      - key: PORT
+        value: "8080"

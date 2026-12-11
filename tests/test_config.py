@@ -13,6 +13,14 @@ def test_minimal_environment_loads_with_safe_defaults():
     assert s.dashboard_token  # generated when unset, so the dashboard is never open
 
 
+def test_public_base_url_falls_back_to_the_address_render_provides():
+    env = {k: v for k, v in GOOD.items() if k != "PUBLIC_BASE_URL"}
+    assert Settings.from_env({**env, "RENDER_EXTERNAL_URL": "https://router.onrender.com"}).stream_url == "wss://router.onrender.com/media"
+    # An explicit setting wins, so a custom domain still works on Render.
+    both = {**env, "RENDER_EXTERNAL_URL": "https://router.onrender.com", "PUBLIC_BASE_URL": "https://calls.example.com"}
+    assert Settings.from_env(both).stream_url == "wss://calls.example.com/media"
+
+
 def test_every_missing_required_value_is_reported_at_once():
     with pytest.raises(ConfigError) as err:
         Settings.from_env({})
