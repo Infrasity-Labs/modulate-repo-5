@@ -226,7 +226,7 @@ async def test_dashboard_api_needs_the_token(rig):
             page = await c.get(f"{base}/")
     assert in_url.status_code == 401
     assert ok.status_code == 200 and len(ok.json()["calls"]) == 1
-    assert page.status_code == 200 and "Call Router" in page.text
+    assert page.status_code == 200 and "Call Screening" in page.text
 
 
 def _defaults():
