@@ -88,6 +88,11 @@ def test_start_timeout_is_configurable():
         {"REVIEW_NUMBER": "tel:+14155550123"},
         {"PROTECTED_NUMBER": "sales"},
         {"PROTECTED_NUMBER": "+1415555012345678"},  # longer than 15 digits
+        {"HOLD_SECONDS": "0"},
+        {"HOLD_SECONDS": "14401"},
+        {"DASHBOARD_TOKEN": "demo"},  # too short to guard the call log
+        {"TWILIO_API_BASE": "http://api.twilio.com"},  # the auth token would travel in clear text
+        {"TWILIO_API_BASE": "api.twilio.com"},
     ],
 )
 def test_more_bad_values_are_rejected_in_the_readable_list(extra):
@@ -103,6 +108,14 @@ def test_valid_numbers_urls_and_levels_are_accepted():
     )
     assert (s.review_number, s.protected_number, s.log_level) == ("+14155550123", "+919876543210", "debug")
     assert s.velma_url == "ws://127.0.0.1:9100/x" and s.stall_timeout_s == 0.5
+
+
+def test_hold_token_and_twilio_api_base_accept_valid_values():
+    s = Settings.from_env(
+        {**GOOD, "HOLD_SECONDS": "14400", "DASHBOARD_TOKEN": "a-sixteen-chars!", "TWILIO_API_BASE": "https://api.twilio.com/"}
+    )
+    assert (s.hold_seconds, s.dashboard_token, s.twilio_api_base) == (14400, "a-sixteen-chars!", "https://api.twilio.com")
+    assert len(Settings.from_env({**GOOD, "DASHBOARD_TOKEN": ""}).dashboard_token) >= 16  # empty means a random one
 
 
 def test_capacity_wait_may_still_be_zero():

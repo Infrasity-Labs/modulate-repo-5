@@ -16,6 +16,7 @@ VELMA_STREAM_URL = "wss://platform.modulate.ai/api/velma-2-synthetic-voice-detec
 
 LOG_LEVELS = ("debug", "info", "warning", "error", "critical")
 _E164 = re.compile(r"^\+[1-9]\d{1,14}$")
+MAX_HOLD_SECONDS = 14_400
 
 
 class ConfigError(ValueError):
@@ -169,6 +170,20 @@ class Settings:
         if log_level not in LOG_LEVELS:
             problems.append(f"LOG_LEVEL must be one of {', '.join(LOG_LEVELS)}")
             log_level = "info"
+        # The account SID and auth token travel to this host, so it must be HTTPS.
+        twilio_api_base = text("TWILIO_API_BASE", "https://api.twilio.com").rstrip("/")
+        api_parts = urlsplit(twilio_api_base)
+        if api_parts.scheme != "https" or not api_parts.netloc:
+            problems.append("TWILIO_API_BASE must be an https:// URL")
+        hold_seconds = num("HOLD_SECONDS", 600, int)
+        if not 1 <= hold_seconds <= MAX_HOLD_SECONDS:
+            problems.append(f"HOLD_SECONDS must be between 1 and {MAX_HOLD_SECONDS} (4 hours)")
+        dashboard_token = text("DASHBOARD_TOKEN")
+        if dashboard_token and len(dashboard_token) < 16:
+            problems.append(
+                "DASHBOARD_TOKEN must be at least 16 characters, or empty for a random one. "
+                "Make one with: python -c 'import secrets; print(secrets.token_urlsafe(24))'"
+            )
 
         settings = cls(
             velma_api_key=api_key,
@@ -182,10 +197,10 @@ class Settings:
             public_base_url=base_url,
             twilio_auth_token=auth_token,
             twilio_account_sid=text("TWILIO_ACCOUNT_SID"),
-            twilio_api_base=text("TWILIO_API_BASE", "https://api.twilio.com").rstrip("/"),
+            twilio_api_base=twilio_api_base,
             greeting=text("GREETING", cls.greeting),
             protected_number=protected_number,
-            hold_seconds=max(1, num("HOLD_SECONDS", 600, int)),
+            hold_seconds=hold_seconds,
             review_number=review_number,
             review_queue=text("REVIEW_QUEUE", "voice-review"),
             review_message=text("REVIEW_MESSAGE", cls.review_message),
@@ -195,7 +210,7 @@ class Settings:
             host=text("HOST", "127.0.0.1"),
             port=num("PORT", 8080, int),
             db_path=text("DB_PATH", "calls.db"),
-            dashboard_token=text("DASHBOARD_TOKEN") or secrets.token_urlsafe(18),
+            dashboard_token=dashboard_token or secrets.token_urlsafe(18),
             log_level=log_level,
         )
         if not 1 <= settings.port <= 65535:
