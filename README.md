@@ -46,19 +46,33 @@ Under the hood: mu-law audio from Twilio goes to Velma unchanged, no transcoding
 
 ## Common questions
 
-**How do I detect AI voice clones on incoming Twilio calls?** Run this router, set your Twilio number's incoming-call webhook to `POST {PUBLIC_BASE_URL}/voice`, and every call is streamed to Velma and scored while it runs. See [Run it on real calls](#run-it-on-real-calls), or [try it without any keys](#try-it-in-two-minutes-no-keys) first.
+### How do I detect AI voice clones on incoming Twilio calls?
 
-**Can suspicious callers go to a person instead of being hung up on?** Yes, and that is the default for most of them. A call that is mostly synthetic goes to `REVIEW_NUMBER` or the Twilio queue `REVIEW_QUEUE`. Only an almost fully synthetic voice that Velma is very sure about is hung up on, and `BLOCK_SHARE=1.01` turns hanging up off.
+Run this router, set your Twilio number's incoming-call webhook to `POST {PUBLIC_BASE_URL}/voice`, and every call is streamed to Velma and scored while it runs. See [Run it on real calls](#run-it-on-real-calls), or [try it without any keys](#try-it-in-two-minutes-no-keys) first.
 
-**How fast does it decide?** With the defaults, after 8 seconds of the caller's speech. Velma sends its first verdict about half a second into the call and a new one every second after that. See [How a call becomes a decision](#how-a-call-becomes-a-decision).
+### Can suspicious callers go to a person instead of being hung up on?
 
-**Will it hang up on a legitimate AI assistant?** It can, because a voice agent calling for a customer is synthetic too. That is why block needs 90% synthetic speech and a mean confidence of 0.9, and why you may prefer to send every flagged call to a person.
+Yes, and that is the default for most of them. A call that is mostly synthetic goes to `REVIEW_NUMBER` or the Twilio queue `REVIEW_QUEUE`. Only an almost fully synthetic voice that Velma is very sure about is hung up on, and `BLOCK_SHARE=1.01` turns hanging up off.
 
-**What does screening cost?** Velma lists synthetic voice detection at $0.25 per hour of audio, with a minimum of $0.05 per API call ([pricing](https://www.modulate.ai/api-pricing), checked 2026-12-14). The router opens one Velma stream per screened call. Twilio bills the call and the media stream separately.
+### How fast does it decide?
 
-**Does it record calls?** No. No audio is stored. The call log keeps verdict segments, decisions and the last four digits of the caller's number.
+With the defaults, after 8 seconds of the caller's speech. Velma sends its first verdict about half a second into the call and a new one every second after that. See [How a call becomes a decision](#how-a-call-becomes-a-decision).
 
-**How is this different from Pindrop or Resemble AI?** This is an MIT-licensed app you run and change yourself on top of the Velma API. [Resemble AI](https://www.resemble.ai/integrations-and-partners/twilio) documents a Twilio integration for its own detection API, [Telnyx](https://telnyx.com/products/deepfake-detection) builds detection into its Voice API, and [Pindrop Pulse](https://www.pindrop.com/product/pindrop-pulse/) is a managed product. Test any of them on your own calls before you rely on it.
+### Will it hang up on a legitimate AI assistant?
+
+It can, because a voice agent calling for a customer is synthetic too. That is why block needs 90% synthetic speech and a mean confidence of 0.9, and why you may prefer to send every flagged call to a person.
+
+### What does screening cost?
+
+Velma lists synthetic voice detection at $0.25 per hour of audio, with a minimum of $0.05 per API call ([pricing](https://www.modulate.ai/api-pricing), checked 2026-12-14). The router opens one Velma stream per screened call. Twilio bills the call and the media stream separately.
+
+### Does it record calls?
+
+No. No audio is stored. The call log keeps verdict segments, decisions and the last four digits of the caller's number.
+
+### How is this different from Pindrop or Resemble AI?
+
+This is an MIT-licensed app you run and change yourself on top of the Velma API. [Resemble AI](https://www.resemble.ai/integrations-and-partners/twilio) documents a Twilio integration for its own detection API, [Telnyx](https://telnyx.com/products/deepfake-detection) builds detection into its Voice API, and [Pindrop Pulse](https://www.pindrop.com/product/pindrop-pulse/) is a managed product. Test any of them on your own calls before you rely on it.
 
 ## Try it in two minutes, no keys
 
