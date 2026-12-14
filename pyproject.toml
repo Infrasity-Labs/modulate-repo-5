@@ -1,9 +1,9 @@
 [project]
 name = "synthetic-voice-call-router"
 version = "0.2.1"
-description = "Screen live Twilio phone calls for synthetic voices with Modulate Velma and route each call as allow, review or block"
+description = "Screen live phone calls for AI-generated and cloned voices with Modulate Velma streaming deepfake detection, for use with Twilio Media Streams: allow, send to a person, or hang up"
 readme = "README.md"
-keywords = ["deepfake-detection", "twilio", "voice-fraud", "modulate", "velma", "media-streams"]
+keywords = ["deepfake-detection", "voice-cloning", "synthetic-voice-detection", "ai-voice-detection", "call-screening", "voice-fraud", "fraud-prevention", "contact-center", "twilio", "twilio-media-streams", "modulate", "velma"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Topic :: Communications :: Telephony",

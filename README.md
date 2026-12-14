@@ -1,20 +1,20 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Synthetic voice call router: screen live phone calls for AI-generated voices" width="100%">
+  <img src="docs/banner.png" alt="Velma deepfake call screening: screen live phone calls for AI-generated and cloned voices" width="100%">
 </p>
 
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
-  <img alt="Twilio Media Streams" src="https://img.shields.io/badge/Twilio-Media%20Streams-F22F46?logo=twilio&logoColor=white">
+  <img alt="For use with Twilio Media Streams" src="https://img.shields.io/badge/for%20use%20with-Twilio%20Media%20Streams-F22F46">
   <img alt="Modulate Velma" src="https://img.shields.io/badge/Modulate-Velma-E5483D">
-  <img alt="143 tests" src="https://img.shields.io/badge/tests-143%20passing-1C9A68">
+  <img alt="150 tests" src="https://img.shields.io/badge/tests-150%20passing-1C9A68">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-lightgrey">
 </p>
 
-# Synthetic voice call router
+# Velma deepfake call screening
 
-A small Python service that listens to a phone caller's voice **while the call is still going** and decides whether to let it through, send it to a person, or hang up.
+Screen live phone calls for AI-generated and cloned voices. This open-source Python service, for use with Twilio Media Streams, listens to the caller **while the call is still going**, checks the voice with [Modulate Velma](https://docs.modulate.ai/get-started/deepfake) streaming deepfake detection, and decides whether to let the call through, send it to a person, or hang up.
 
-A caller dials your Twilio number. Twilio streams the caller's audio here. The router forwards it to [Modulate Velma](https://docs.modulate.ai/get-started/deepfake) deepfake detection, turns the answers into **allow**, **review** or **block**, and acts on the live call. Every decision is logged and shown on a dashboard.
+It is a reference app for support lines, banks and other businesses that get calls from voice-cloning scammers or AI robocalls. A caller dials your Twilio number. Twilio streams the caller's audio here. The router forwards it to Velma, turns the answers into **allow**, **review** or **block**, and acts on the live call. Every decision is logged and shown on a dashboard.
 
 <p align="center">
   <img src="docs/dashboard.png" alt="Dashboard: call list on the left, the selected call judged second by second on the right" width="92%">
@@ -43,6 +43,36 @@ A caller dials your Twilio number. Twilio streams the caller's audio here. The r
 | Cannot be checked (Velma down, out of credits, busy...) | Does whatever you chose for that failure. Nothing is silently dropped |
 
 Under the hood: mu-law audio from Twilio goes to Velma unchanged, no transcoding. Frame verdicts are merged into one timeline per call, scored by how much of the speech was synthetic, and compared to thresholds you control.
+
+## Common questions
+
+### How do I detect AI voice clones on incoming Twilio calls?
+
+Run this router, set your Twilio number's incoming-call webhook to `POST {PUBLIC_BASE_URL}/voice`, and every call is streamed to Velma and scored while it runs. See [Run it on real calls](#run-it-on-real-calls), or [try it without any keys](#try-it-in-two-minutes-no-keys) first.
+
+### Can suspicious callers go to a person instead of being hung up on?
+
+Yes, and that is the default for most of them. A call that is mostly synthetic goes to `REVIEW_NUMBER` or the Twilio queue `REVIEW_QUEUE`. Only an almost fully synthetic voice that Velma is very sure about is hung up on, and `BLOCK_SHARE=1.01` turns hanging up off.
+
+### How fast does it decide?
+
+With the defaults, after 8 seconds of the caller's speech. Velma sends its first verdict about half a second into the call and a new one every second after that. See [How a call becomes a decision](#how-a-call-becomes-a-decision).
+
+### Will it hang up on a legitimate AI assistant?
+
+It can, because a voice agent calling for a customer is synthetic too. That is why block needs 90% synthetic speech and a mean confidence of 0.9, and why you may prefer to send every flagged call to a person.
+
+### What does screening cost?
+
+Velma lists synthetic voice detection at $0.25 per hour of audio, with a minimum of $0.05 per API call ([pricing](https://www.modulate.ai/api-pricing), checked 2026-12-14). The router opens one Velma stream per screened call. Twilio bills the call and the media stream separately.
+
+### Does it record calls?
+
+No. No audio is stored. The call log keeps verdict segments, decisions and the last four digits of the caller's number.
+
+### How is this different from Pindrop or Resemble AI?
+
+This is an MIT-licensed app you run and change yourself on top of the Velma API. [Resemble AI](https://www.resemble.ai/integrations-and-partners/twilio) documents a Twilio integration for its own detection API, [Telnyx](https://telnyx.com/products/deepfake-detection) builds detection into its Voice API, and [Pindrop Pulse](https://www.pindrop.com/product/pindrop-pulse/) is a managed product. Test any of them on your own calls before you rely on it.
 
 ## Try it in two minutes, no keys
 
@@ -94,9 +124,9 @@ Mock scenarios: `human`, `synthetic`, `handoff` (a clean voice, then a synthetic
 
 ```bash
 uv run python -m call_router.mock_velma --scenario synthetic &       # port 9100
-export VELMA_API_KEY=mock-key TWILIO_AUTH_TOKEN=demo PUBLIC_BASE_URL=http://127.0.0.1:8080 DASHBOARD_TOKEN=demo
+export VELMA_API_KEY=mock-key TWILIO_AUTH_TOKEN=demo PUBLIC_BASE_URL=http://127.0.0.1:8080 DASHBOARD_TOKEN=demo-dashboard-token
 export VELMA_STREAM_URL=ws://127.0.0.1:9100/api/velma-2-synthetic-voice-detection-streaming
-uv run call-router &                                                  # dashboard: http://127.0.0.1:8080/#token=demo
+uv run call-router &                                                  # dashboard: http://127.0.0.1:8080/#token=demo-dashboard-token
 uv run call-router-replay fixtures/synthetic-1-8k-mulaw.wav --router http://127.0.0.1:8080
 ```
 
@@ -244,19 +274,19 @@ Everything is an environment variable. [`.env.example`](.env.example) lists them
 | `TWILIO_ACCOUNT_SID` | empty | Empty means dry run |
 | `PROTECTED_NUMBER` | empty | Where a screened call is connected. Empty holds the caller on a silent pause |
 | `REVIEW_NUMBER` / `REVIEW_QUEUE` | empty / `voice-review` | Where review calls go: a number, or a Twilio queue |
-| `DASHBOARD_TOKEN` | random | Sent as the `X-Dashboard-Token` header to `/api/calls`. A random one is printed at startup if unset |
+| `DASHBOARD_TOKEN` | random | Sent as the `X-Dashboard-Token` header to `/api/calls`. At least 16 characters. A random one is printed at startup if it is unset or empty |
 | `START_TIMEOUT_SECONDS` | `10` | A media socket that never sends Twilio's `start` message is closed after this long |
 | `LOG_LEVEL` | `info` | One of `debug`, `info`, `warning`, `error`, `critical`. Safe at `debug`: the Velma key is masked, and the `< TEXT` and `< BINARY` frame lines that carry Twilio audio fragments and the stream token are dropped |
 | `DB_PATH` | `calls.db` | SQLite call log |
 
-Bad values stop startup with one readable list: a `VELMA_STREAM_URL` that is not `ws://` or `wss://`, `REVIEW_NUMBER` or `PROTECTED_NUMBER` that is not E.164 (`+14155550123`), zero for `STALL_TIMEOUT_SECONDS`, `FINISH_TIMEOUT_SECONDS`, `START_TIMEOUT_SECONDS`, `VELMA_CONNECT_TIMEOUT_SECONDS` or `MIN_SPEECH_SECONDS`, non-finite numbers, an unknown `LOG_LEVEL`. `.env` supports `export KEY=value` lines and `# comments` after a value.
+Bad values stop startup with one readable list: a `VELMA_STREAM_URL` that is not `ws://` or `wss://`, `REVIEW_NUMBER` or `PROTECTED_NUMBER` that is not E.164 (`+14155550123`), zero for `STALL_TIMEOUT_SECONDS`, `FINISH_TIMEOUT_SECONDS`, `START_TIMEOUT_SECONDS`, `VELMA_CONNECT_TIMEOUT_SECONDS` or `MIN_SPEECH_SECONDS`, non-finite numbers, an unknown `LOG_LEVEL`. `.env` supports `export KEY=value` lines and `# comments` after a value. `HOLD_SECONDS` must be between 1 and 14400, a set `DASHBOARD_TOKEN` must be at least 16 characters, and `TWILIO_API_BASE` must be `https://`.
 
 ## Security
 
 - **Velma key.** Lives in `.env` (gitignored) or the environment and never leaves the server. Velma's WebSocket URLs carry the key in the query string, so connection logs go through a logger that masks `api_key=` (checked at `LOG_LEVEL=debug` in the tests), and every error is scrubbed.
 - **Webhook.** `/voice` rejects any request whose `X-Twilio-Signature` does not match. The signature code reproduces the worked example in Twilio's docs (`tests/test_twilio_auth.py`).
 - **Media stream.** Twilio sends no form parameters on the WebSocket, so the signed `/voice` reply carries an HMAC token bound to the call SID with a 120 s lifetime. `/media` closes streams without a valid one.
-- **Dashboard.** The API needs the token in the `X-Dashboard-Token` header. A token in the URL is refused, because query strings end up in access logs and browser history. The dashboard page reads it from the URL fragment (`/#token=...`), which is never sent to the server, and removes it from the address bar. One is generated when `DASHBOARD_TOKEN` is unset, and an empty configured token denies everything.
+- **Dashboard.** The API needs the token in the `X-Dashboard-Token` header. A token in the URL is refused, because query strings end up in access logs and browser history. The dashboard page reads it from the URL fragment (`/#token=...`), which is never sent to the server, and removes it from the address bar. A random one is generated when `DASHBOARD_TOKEN` is unset or empty, and a configured one must be at least 16 characters.
 - **Idle sockets.** `/media` closes a socket that has not sent `start` within `START_TIMEOUT_SECONDS`, and a binary frame (Twilio only sends text) with code 1003.
 - **Privacy.** No audio is stored. The log keeps verdict segments, decisions and the last four digits of the caller's number.
 - Rotate any key that has been pasted into a chat, ticket or commit.
@@ -284,7 +314,7 @@ Bad values stop startup with one readable list: a `VELMA_STREAM_URL` that is not
 uv run pytest -q
 ```
 
-143 tests in about 14 seconds, no network. They cover the timeline (including confidence of replaced windows), thresholds and their validation, config parsing (URLs, E.164 numbers, zero timeouts, log level), the uvicorn frame-line filter against a real debug-level server, Twilio signing, TwiML and its XML escaping, `scrub` and the debug-log key check, the call log, the `.env` loader (inline comments, `export`), and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic with default thresholds (block), unsure synthetic (review), mid-call handoff, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token, dashboard auth, binary frames and idle sockets on `/media`.
+150 tests in about 15 seconds, no network. They cover the timeline (including confidence of replaced windows), thresholds and their validation, config parsing (URLs, E.164 numbers, zero timeouts, log level, hold length, dashboard token length, an `https://` Twilio API base), the uvicorn frame-line filter against a real debug-level server, Twilio signing, TwiML and its XML escaping, `scrub` and the debug-log key check, the call log, the `.env` loader (inline comments, `export`), and end-to-end calls through the real HTTP and WebSocket stack against the mock Velma: human, synthetic with default thresholds (block), unsure synthetic (review), mid-call handoff, overlapping windows, early hang-up, outage, out of credits, concurrency limit, bad key, stall, silence, bad signature, bad token, dashboard auth, binary frames and idle sockets on `/media`.
 
 ## Verification status
 
@@ -309,14 +339,14 @@ uv run pytest -q
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Links
 
-- [Velma docs](https://docs.modulate.ai) · [Deepfake Detection](https://docs.modulate.ai/get-started/deepfake) · [Streaming API](https://docs.modulate.ai/api-reference/svd/streaming) · [Screen a call for voice fraud](https://docs.modulate.ai/get-started/voice-fraud-screening)
-- [Twilio Media Streams](https://www.twilio.com/docs/voice/media-streams)
+- [Velma docs](https://docs.modulate.ai) · [Deepfake Detection](https://docs.modulate.ai/get-started/deepfake) · [Streaming API](https://docs.modulate.ai/api-reference/svd/streaming) · [Screen a call for voice fraud](https://docs.modulate.ai/get-started/voice-fraud-screening) · [Pricing](https://www.modulate.ai/api-pricing)
+- [Modulate and Twilio](https://www.modulate.ai/blog/modulate-twilio) · [Twilio Media Streams](https://www.twilio.com/docs/voice/media-streams)
 - Related Modulate repos: [velma-browser-streaming-example](https://github.com/modulate-ai/velma-browser-streaming-example) · [deepfake-detection-starter](https://github.com/modulate-ai/deepfake-detection-starter) · [velma-mcp](https://github.com/modulate-ai/velma-mcp)
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). Velma is a trademark of Modulate. Test clips are described in [fixtures/SOURCES.md](fixtures/SOURCES.md).
+MIT. See [LICENSE](LICENSE). Velma is a trademark of Modulate. Twilio is a trademark of Twilio Inc. This project is not affiliated with or endorsed by Twilio Inc. Test clips are described in [fixtures/SOURCES.md](fixtures/SOURCES.md).
