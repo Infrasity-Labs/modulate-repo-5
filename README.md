@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Velma deepfake call screening: screen live phone calls for AI-generated and cloned voices" width="100%">
+  <img src="docs/banner.png" alt="Velma synthetic voice call screening: screen live phone calls for AI-generated and cloned voices" width="100%">
 </p>
 
 <p align="center">
@@ -10,9 +10,9 @@
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-lightgrey">
 </p>
 
-# Velma deepfake call screening
+# Velma synthetic voice call screening
 
-Screen live phone calls for AI-generated and cloned voices. This open-source Python service, for use with Twilio Media Streams, listens to the caller **while the call is still going**, checks the voice with [Modulate Velma](https://docs.modulate.ai/get-started/deepfake) streaming deepfake detection, and decides whether to let the call through, send it to a person, or hang up.
+Screen live phone calls for AI-generated and cloned voices. This open-source Python service, for use with Twilio Media Streams, listens to the caller **while the call is still going**, checks the voice with [Modulate Velma](https://docs.modulate.ai/get-started/synthetic-voice-detection) streaming synthetic voice detection, and decides whether to let the call through, send it to a person, or hang up.
 
 It is a reference app for support lines, banks and other businesses that get calls from voice-cloning scammers or AI robocalls. A caller dials your Twilio number. Twilio streams the caller's audio here. The router forwards it to Velma, turns the answers into **allow**, **review** or **block**, and acts on the live call. Every decision is logged and shown on a dashboard.
 
@@ -191,7 +191,7 @@ flowchart LR
     B -->|"POST /voice<br/>signed"| C["Router"]
     C -->|"TwiML: start named stream<br/>+ signed token"| B
     B -->|"WebSocket /media<br/>mu-law 8 kHz, caller only"| C
-    C -->|"same bytes, audio_format=mulaw"| D["Velma deepfake<br/>detection streaming"]
+    C -->|"same bytes, audio_format=mulaw"| D["Velma synthetic voice<br/>detection streaming"]
     D -->|"frame verdicts"| E["Timeline<br/>one verdict per ms"]
     E --> G{"Decision engine<br/>share, speech, confidence"}
     G -->|"below the bars"| H["allow: leave the call alone"]
@@ -210,7 +210,7 @@ flowchart LR
 
 A decision of review or block is final. The `<Stop><Stream>` step is what makes "stops scoring" true on the wire: Twilio keeps a stream running until the call ends or a verb names it, so without it the caller's audio would keep arriving after the redirect.
 
-1. **Webhook.** Twilio posts the incoming call to `/voice`. The router verifies `X-Twilio-Signature` and replies with TwiML that starts a `<Stream>` of the **inbound track only**, so Velma hears the caller and not your agent. Deepfake detection is described for single-speaker audio.
+1. **Webhook.** Twilio posts the incoming call to `/voice`. The router verifies `X-Twilio-Signature` and replies with TwiML that starts a `<Stream>` of the **inbound track only**, so Velma hears the caller and not your agent. Synthetic voice detection is described for single-speaker audio.
 2. **Stream.** Twilio connects to `/media` and sends 20 ms mu-law chunks. Streams without the short-lived token from step 1 are refused.
 3. **Scoring.** Audio is forwarded to Velma unchanged (`audio_format=mulaw`, 8000 Hz, mono). Each `frame` message (`synthetic`, `non-synthetic` or `no-content`, plus confidence) updates the call's timeline.
 4. **Decision.** The engine compares the synthetic share of speech with your thresholds after every frame.
@@ -343,7 +343,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Links
 
-- [Velma docs](https://docs.modulate.ai) · [Deepfake Detection](https://docs.modulate.ai/get-started/deepfake) · [Streaming API](https://docs.modulate.ai/api-reference/svd/streaming) · [Screen a call for voice fraud](https://docs.modulate.ai/get-started/voice-fraud-screening) · [Pricing](https://www.modulate.ai/api-pricing)
+- [Velma docs](https://docs.modulate.ai) · [Synthetic Voice Detection](https://docs.modulate.ai/get-started/synthetic-voice-detection) · [Streaming API](https://docs.modulate.ai/api-reference/svd/streaming) · [Screen a call for voice fraud](https://docs.modulate.ai/get-started/voice-fraud-screening) · [Pricing](https://www.modulate.ai/api-pricing)
 - [Modulate and Twilio](https://www.modulate.ai/blog/modulate-twilio) · [Twilio Media Streams](https://www.twilio.com/docs/voice/media-streams)
 - Related Modulate repos: [velma-browser-streaming-example](https://github.com/modulate-ai/velma-browser-streaming-example) · [deepfake-detection-starter](https://github.com/modulate-ai/deepfake-detection-starter) · [velma-mcp](https://github.com/modulate-ai/velma-mcp)
 

@@ -1,9 +1,9 @@
 [project]
 name = "synthetic-voice-call-router"
 version = "0.2.1"
-description = "Screen live phone calls for AI-generated and cloned voices with Modulate Velma streaming deepfake detection, for use with Twilio Media Streams: allow, send to a person, or hang up"
+description = "Screen live phone calls for AI-generated and cloned voices with Modulate Velma streaming synthetic voice detection, for use with Twilio Media Streams: allow, send to a person, or hang up"
 readme = "README.md"
-keywords = ["deepfake-detection", "voice-cloning", "synthetic-voice-detection", "ai-voice-detection", "call-screening", "voice-fraud", "fraud-prevention", "contact-center", "twilio", "twilio-media-streams", "modulate", "velma"]
+keywords = ["synthetic-voice-detection", "voice-cloning", "ai-voice-detection", "call-screening", "voice-fraud", "fraud-prevention", "contact-center", "twilio", "twilio-media-streams", "modulate", "velma"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Topic :: Communications :: Telephony",
@@ -20,7 +20,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/Infrasity-Labs/modulate-repo-5"
-Documentation = "https://docs.modulate.ai/get-started/deepfake"
+Documentation = "https://docs.modulate.ai/get-started/synthetic-voice-detection"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.24"]
